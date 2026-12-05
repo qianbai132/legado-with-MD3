@@ -27,6 +27,7 @@ internal class CloudTtsProviderRegistry(
         AlibabaCloudTtsProvider(),
         AwsPollyCloudTtsProvider(),
         VolcengineCloudTtsProvider(),
+        FishAudioCloudTtsProvider(),
     ),
 ) {
     private val providersByType = providers.associateBy(CloudTtsProvider::type)

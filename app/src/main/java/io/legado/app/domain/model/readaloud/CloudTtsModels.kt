@@ -23,7 +23,8 @@ enum class CloudTtsProviderType(val storageValue: String) {
     AzureSpeech("azure_speech"),
     AlibabaCloud("alibaba_cloud"),
     AwsPolly("aws_polly"),
-    Volcengine("volcengine");
+    Volcengine("volcengine"),
+    FishAudio("fish_audio");
 
     companion object {
         fun fromStorage(value: String): CloudTtsProviderType =
@@ -116,6 +117,21 @@ val CloudTtsProviderType.profile: CloudTtsProviderProfile
             modelLabel = "模型（可选）",
             audioFormats = listOf("mp3", "ogg_opus", "wav", "pcm"),
             voiceCatalogType = CloudTtsVoiceCatalogType.Partial,
+        )
+        CloudTtsProviderType.FishAudio -> CloudTtsProviderProfile(
+            displayName = "Fish Audio",
+            defaultModel = "s3-pro-free",
+            modelLabel = "模型（请求头 model）",
+            modelOptions = listOf(
+                "s3-pro-free",
+                "s3-pro",
+                "drama-3",
+                "s2.1-pro",
+                "s2-pro",
+                "s1",
+            ),
+            audioFormats = listOf("mp3", "wav", "pcm", "opus"),
+            voiceCatalogType = CloudTtsVoiceCatalogType.Remote,
         )
     }
 

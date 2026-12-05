@@ -23,6 +23,9 @@ object CloudTtsEmotionMapper {
             CloudTtsProviderType.Volcengine -> CloudTtsEmotionControl(
                 style = emotion.toVolcengine(),
             )
+            // Fish Audio 的情感通过文本内 [方向标签] 表达，自动注入会改变朗读原文，
+            // 这里保持空控制以确保音色与官方一致、不污染文本。
+            CloudTtsProviderType.FishAudio -> CloudTtsEmotionControl()
         }
     }
 
