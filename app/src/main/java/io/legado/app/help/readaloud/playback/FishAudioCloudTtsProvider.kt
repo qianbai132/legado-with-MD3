@@ -19,6 +19,10 @@ import org.json.JSONObject
  *   通过 GET {baseUrl}/model?self=true 拉取用户自己的克隆音色；拉取失败时
  *   回退到内置“默认声音”（不传 reference_id，由官方默认音色合成），保证
  *   没有克隆音色也能完成连接测试与朗读。
+ * - 音色稳定性：Fish Audio 的 temperature/top_p 默认均为 0.7，随机性高。听书是
+ *   把正文切成一句一句、逐句独立请求合成的，高随机性会让同一音色在句子之间
+ *   漂移（表现为“一直变声”）。这里显式压低采样随机性来锁定音色，并允许在引擎
+ *   的可选参数(optionsJson)里覆盖微调：{"temperature":0.2,"top_p":0.2}。
  */
 internal class FishAudioCloudTtsProvider : CloudTtsProvider {
     override val type = CloudTtsProviderType.FishAudio
@@ -40,13 +44,24 @@ internal class FishAudioCloudTtsProvider : CloudTtsProvider {
         require(request.text.isNotBlank()) { "朗读文本不能为空" }
         val format = request.format.lowercase().let { if (it in FORMATS) it else "mp3" }
         val model = engine.model.ifBlank { DEFAULT_MODEL }
+        // 压低生成随机性：听书逐句独立合成，temperature/top_p 过高会让音色在
+        // 句与句之间漂移。默认取稳定值，可在引擎可选参数里覆盖微调。
+        val options = runCatching { JSONObject(engine.optionsJson) }.getOrElse { JSONObject() }
+        val temperature = options.optDouble("temperature", DEFAULT_TEMPERATURE)
+            .coerceIn(0.0, 1.0)
+        val topP = options.optDouble("top_p", DEFAULT_TOP_P).coerceIn(0.0, 1.0)
         val body = JSONObject().apply {
             put("text", request.text)
             put("format", format)
-            // "fish_default" 或空表示不指定 reference_id，使用官方默认声音。
+            // 锁定音色：降低随机采样，避免逐句合成时音色漂移（"变声"）。
+            put("temperature", temperature)
+            put("top_p", topP)
+            // 音色锚点：优先用选中的具体音色；否则用引擎可选参数里配置的固定
+            // reference_id 彻底锁死音色；都没有才不传（官方默认声音）。
+            // 听书逐句独立请求，固定的 reference_id 是消除"变声"的根本手段。
             val referenceId = request.voiceId.takeIf {
                 it.isNotBlank() && it != DEFAULT_VOICE.id
-            }
+            } ?: options.optString("reference_id", "").takeIf { it.isNotBlank() }
             if (referenceId != null) put("reference_id", referenceId)
             val prosody = JSONObject()
             if (request.speed.isFinite() && request.speed != 1f) {
@@ -106,6 +121,9 @@ internal class FishAudioCloudTtsProvider : CloudTtsProvider {
     private companion object {
         const val DEFAULT_BASE_URL = "https://api.fish.audio"
         const val DEFAULT_MODEL = "s3-pro-free"
+        // 低随机性以锁定音色：Fish Audio 官方默认 0.7/0.7，逐句合成会明显变声。
+        const val DEFAULT_TEMPERATURE = 0.2
+        const val DEFAULT_TOP_P = 0.2
         val JSON_MEDIA_TYPE = "application/json".toMediaType()
         val FORMATS = setOf("mp3", "wav", "pcm", "opus")
         val DEFAULT_VOICE = CloudTtsVoiceDescriptor(
