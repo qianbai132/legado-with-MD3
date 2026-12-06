@@ -58,6 +58,23 @@ jobs:
           fi
           ls -l "$HOME/.android/mod.keystore"
 
+      # 定制版改了 applicationId，需同步 google-services.json 的 package_name，否则 Firebase 插件报错
+      - name: Patch google-services.json for custom package name
+        run: |
+          python3 - <<'PY'
+          import json
+          p = "$GITHUB_WORKSPACE/app/google-services.json"
+          with open(p, encoding="utf-8") as f:
+              data = json.load(f)
+          for client in data.get("client", []):
+              info = client.get("client_info", {}).get("android_client_info", {})
+              if "package_name" in info:
+                  info["package_name"] = "io.legato.kazusa.custom"
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          print("patched package_name -> io.legato.kazusa.custom")
+          PY
+
       - name: Clear 18PlusList.txt
         run: |
           echo "清空18PlusList.txt"
