@@ -63,7 +63,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
-          p = "$GITHUB_WORKSPACE/app/google-services.json"
+          p = "app/google-services.json"
           with open(p, encoding="utf-8") as f:
               data = json.load(f)
           for client in data.get("client", []):
