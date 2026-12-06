@@ -49,14 +49,14 @@ jobs:
       - name: Generate debug keystore for release signing
         run: |
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+          if [ ! -f "$HOME/.android/mod.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -keystore "$HOME/.android/mod.keystore" \
+              -storepass modpass123 -keypass modpass123 \
+              -alias modkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Legado MOD,O=Custom,C=CN"
           fi
-          ls -l "$HOME/.android/debug.keystore"
+          ls -l "$HOME/.android/mod.keystore"
 
       - name: Clear 18PlusList.txt
         run: |
@@ -74,10 +74,10 @@ jobs:
           PRODUCT_CAP=$(echo "$PRODUCT" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
           ./gradlew assemble${PRODUCT_CAP}Release \
             -PenableAbiSplits=true \
-            -PRELEASE_STORE_FILE="$HOME/.android/debug.keystore" \
-            -PRELEASE_STORE_PASSWORD=android \
-            -PRELEASE_KEY_ALIAS=androiddebugkey \
-            -PRELEASE_KEY_PASSWORD=android \
+            -PRELEASE_STORE_FILE="$HOME/.android/mod.keystore" \
+            -PRELEASE_STORE_PASSWORD=modpass123 \
+            -PRELEASE_KEY_ALIAS=modkey \
+            -PRELEASE_KEY_PASSWORD=modpass123 \
             --no-daemon --no-configuration-cache
         env:
           COMMIT_NUMBER: ${{ github.run_number }}
