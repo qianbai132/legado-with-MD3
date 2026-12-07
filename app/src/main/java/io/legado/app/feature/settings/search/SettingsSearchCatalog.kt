@@ -211,6 +211,7 @@ object SettingsSearchCatalog {
         SettingsSearchItem("backup.only_latest_backup_t", SettingsSearchPage.Backup, R.string.only_latest_backup_t, groupIndex = 0, groupTitleRes = R.string.backup_restore, descriptionRes = R.string.only_latest_backup_s),
         SettingsSearchItem("ai.ai_new_provider", SettingsSearchPage.Ai, R.string.ai_new_provider, groupIndex = 0, groupTitleRes = R.string.ai_provider_database),
         SettingsSearchItem("ai.ai_current_model", SettingsSearchPage.Ai, R.string.ai_current_model, groupIndex = 1, groupTitleRes = R.string.ai_model_database),
+        SettingsSearchItem("ai.ai_default_image_model", SettingsSearchPage.Ai, R.string.ai_default_image_model, groupIndex = 1, groupTitleRes = R.string.ai_model_database),
         SettingsSearchItem("ai.translation_config", SettingsSearchPage.Ai, R.string.translation_config, groupIndex = 2, groupTitleRes = R.string.ai_tasks),
         SettingsSearchItem("ai.ai_chapter_summary", SettingsSearchPage.Ai, R.string.ai_chapter_summary, groupIndex = 2, groupTitleRes = R.string.ai_tasks),
         SettingsSearchItem("ai.ai_prompt_config", SettingsSearchPage.Ai, R.string.ai_prompt_config, groupIndex = 2, groupTitleRes = R.string.ai_tasks, descriptionRes = R.string.ai_prompt_config_desc),
