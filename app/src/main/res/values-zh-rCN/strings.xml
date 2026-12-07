@@ -2499,8 +2499,8 @@
     <string name="ai_quick_action_web_prompt">请联网搜索「%1$s」，把可靠来源的要点整理成简洁的中文摘要，并附上来源链接。</string>
     <string name="ai_quick_action_image_prompt">请生成一张图片：%1$s</string>
     <string name="ai_quick_action_summary_prompt">请使用本地书籍工具读取 %1$s 的内容，总结这一章的主要内容、关键情节与人物，用简洁要点列出。</string>
-    <string name="ai_quick_action_translate_prompt">请翻译下面这段文字，保持原意与文风，只输出译文：\n\n%1$s</string>
-    <string name="ai_quick_action_continue_prompt">请续写下面这段文字，保持原作者的文风、人称和人物设定，长度适中：\n\n%1$s</string>
+    <string name="ai_quick_action_translate_prompt">请翻译下面这段文字，保持原意与文风，只输出译文：%1$s</string>
+    <string name="ai_quick_action_continue_prompt">请续写下面这段文字，保持原作者的文风、人称和人物设定，长度适中：%1$s</string>
     <string name="ai_quick_action_web_hint">输入要搜索的内容，例如：某作者生平</string>
     <string name="ai_quick_action_image_hint">输入画面描述，例如：雨夜的古风小镇</string>
     <string name="ai_toolbox_open">打开 AI 工具箱</string>
