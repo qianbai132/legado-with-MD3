@@ -2488,18 +2488,6 @@
     <!-- v40：可见的 AI 工具箱与快捷功能 -->
     <string name="ai_toolbox">AI 工具箱</string>
     <string name="ai_toolbox_desc">按需开关 AI 工具分组，关闭的分组不会提供给模型，可减少上下文占用与误调用。</string>
-    <string name="ai_tool_group_reading">阅读正文</string>
-    <string name="ai_tool_group_reading_desc">查书、目录、正文、书签、阅读统计</string>
-    <string name="ai_tool_group_knowledge">书籍知识</string>
-    <string name="ai_tool_group_knowledge_desc">人物、知识、大纲、设定档案</string>
-    <string name="ai_tool_group_writeback">写入与工作区</string>
-    <string name="ai_tool_group_writeback_desc">保存笔记档案、工作区文件、世界书、生图</string>
-    <string name="ai_tool_group_memory">记忆</string>
-    <string name="ai_tool_group_memory_desc">长期记忆与扩展记忆</string>
-    <string name="ai_tool_group_skill">技能</string>
-    <string name="ai_tool_group_skill_desc">加载已安装的技能</string>
-    <string name="ai_tool_group_source">书源与联网</string>
-    <string name="ai_tool_group_source_desc">书源、抓网页、联网搜索、阅读网络</string>
     <string name="ai_tool_enabled_count">已启用 %1$d / %2$d 组</string>
     <string name="ai_quick_actions">快捷指令</string>
     <string name="ai_quick_action_web">联网搜索</string>

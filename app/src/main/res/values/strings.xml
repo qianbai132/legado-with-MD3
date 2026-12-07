@@ -2432,18 +2432,6 @@
     <!-- v40: visible AI toolbox and quick actions -->
     <string name="ai_toolbox">AI Toolbox</string>
     <string name="ai_toolbox_desc">Toggle AI tool groups on demand. Disabled groups are not provided to the model, reducing context usage and false calls.</string>
-    <string name="ai_tool_group_reading">Reading</string>
-    <string name="ai_tool_group_reading_desc">Search books, TOC, content, bookmarks, reading stats</string>
-    <string name="ai_tool_group_knowledge">Book knowledge</string>
-    <string name="ai_tool_group_knowledge_desc">Characters, knowledge, outline, profile archives</string>
-    <string name="ai_tool_group_writeback">Writeback &amp; workspace</string>
-    <string name="ai_tool_group_writeback_desc">Save notes/archives, workspace files, world book, image generation</string>
-    <string name="ai_tool_group_memory">Memory</string>
-    <string name="ai_tool_group_memory_desc">Long-term memory and extended memory</string>
-    <string name="ai_tool_group_skill">Skills</string>
-    <string name="ai_tool_group_skill_desc">Load installed skills</string>
-    <string name="ai_tool_group_source">Sources &amp; web</string>
-    <string name="ai_tool_group_source_desc">Book sources, fetch pages, web search, reading network</string>
     <string name="ai_tool_enabled_count">%1$d / %2$d groups enabled</string>
     <string name="ai_quick_actions">Quick actions</string>
     <string name="ai_quick_action_web">Web search</string>
@@ -2454,10 +2442,10 @@
     <string name="ai_quick_action_continue">Continue writing</string>
     <string name="ai_quick_action_web_prompt">Please web search for \"%1$s\", summarize key points from reliable sources in concise Chinese, and include source links.</string>
     <string name="ai_quick_action_image_prompt">Please generate an image: %1$s</string>
-    <string name="ai_quick_action_summary_prompt">Use local book tools to read %1$s, then summarize this chapter's main events, plot and characters as concise bullets.</string>
+    <string name="ai_quick_action_summary_prompt">Use local book tools to read %1$s, then summarize this chapter\'s main events, plot and characters as concise bullets.</string>
     <string name="ai_quick_action_translate_prompt">Translate the following text, preserving meaning and style, output only the translation:\n\n%1$s</string>
     <string name="ai_quick_action_continue_prompt">Continue writing the following text, keeping the author's style, point of view and characters, at a moderate length:\n\n%1$s</string>
-    <string name="ai_quick_action_web_hint">Enter what to search, e.g. an author's biography</string>
+    <string name="ai_quick_action_web_hint">Enter what to search, e.g. an author\'s biography</string>
     <string name="ai_quick_action_image_hint">Describe the image, e.g. an ancient town on a rainy night</string>
     <string name="ai_toolbox_open">Open AI toolbox</string>
     <string name="ai_regenerate">Regenerate</string>
