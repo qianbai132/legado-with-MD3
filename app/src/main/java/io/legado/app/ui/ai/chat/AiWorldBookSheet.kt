@@ -1,5 +1,6 @@
 package io.legado.app.ui.ai.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -334,4 +335,4 @@ private fun EntryEditor(
 
 /** 给 Icon 加点击（避免额外记住 interaction source 的复杂写法）。 */
 private fun Modifier.clickableSafe(onClick: () -> Unit): Modifier =
-    androidx.compose.foundation.clickable(onClick = onClick)
+    this.clickable(onClick = onClick)
