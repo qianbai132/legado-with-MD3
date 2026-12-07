@@ -19,6 +19,8 @@ import io.legado.app.domain.model.toolParts
 import io.legado.app.ui.ai.chat.AiChatBookResultUi
 import io.legado.app.ui.ai.chat.AiChatMessageUi
 import io.legado.app.ui.ai.chat.AiReadingContext
+import io.legado.app.help.ai.AiWorldBookManager
+import io.legado.app.help.ai.AiMemoryExtended
 import io.legado.app.utils.GSON
 
 /**
@@ -159,7 +161,12 @@ class AiChatGenerationUseCase(
         conversationId: String? = null,
         readingContext: AiReadingContext? = null
     ): List<AiMessage> {
-        val system = buildSystemPrompt(conversationId, readingContext)
+        // 世界书：按本轮输入 + 最近历史命中关键词，注入相关设定。bookKey 取当前书 URL。
+        val bookKey = readingContext?.bookUrl.orEmpty()
+        val wbText = (listOf(newContent) + history.takeLast(6).map { it.content }).joinToString("\n")
+        val worldBookEntries = runCatching { AiWorldBookManager.retrieve(wbText, bookKey) }
+            .getOrElse { emptyList() }
+        val system = buildSystemPrompt(conversationId, readingContext, worldBookEntries)
         val trimmedHistory = history.trimForRequest(MAX_HISTORY_MESSAGES)
         val messages = trimmedHistory.flatMap {
             when (it.role) {
@@ -215,7 +222,8 @@ class AiChatGenerationUseCase(
 
     private suspend fun buildSystemPrompt(
         conversationId: String? = null,
-        readingContext: AiReadingContext? = null
+        readingContext: AiReadingContext? = null,
+        worldBookEntries: List<Pair<String, String>> = emptyList()
     ): String {
         val base = """
             You are a helpful AI assistant inside a reading app.
@@ -247,14 +255,25 @@ class AiChatGenerationUseCase(
             }
         }.orEmpty()
 
-        val promptWithContext = base + contextBlock
+        val worldBookBlock = if (worldBookEntries.isEmpty()) "" else buildString {
+            append("\n\n## World Book\nThe following world-book entries matched this conversation. Treat them as authoritative setting/character facts:\n")
+            worldBookEntries.forEach { (title, body) ->
+                append("### ").append(title).append("\n").append(body).append("\n\n")
+            }
+        }
+        val promptWithContext = base + contextBlock + worldBookBlock
         if (conversationId == null) return promptWithContext
 
         val memories = aiMemoryGateway.getForPrompt(conversationId)
         if (memories.isEmpty()) return promptWithContext
 
         val memoryBlock = memories.joinToString("\n") { "- ${it.key}: ${it.value}" }
-        return "$promptWithContext\n\n## User Memory\nThe following facts about the user have been remembered from prior conversations:\n$memoryBlock"
+        val withMemory = "$promptWithContext\n\n## User Memory\nThe following facts about the user have been remembered from prior conversations:\n$memoryBlock"
+        // 扩展记忆（文件存储，带 importance）：取高价值条目注入。
+        val extended = runCatching { AiMemoryExtended.forPrompt(12) }.getOrElse { emptyList() }
+        if (extended.isEmpty()) return withMemory
+        val extBlock = extended.joinToString("\n") { "- ${it.content}" }
+        return "$withMemory\n\n## Long-term Memory\n$extBlock"
     }
 
     private fun AiReasoningLevel.resolveModelDefault(default: AiReasoningLevel): AiReasoningLevel {

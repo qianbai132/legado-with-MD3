@@ -26,12 +26,20 @@ import io.legado.app.domain.model.AiToolCall
 import io.legado.app.domain.model.AiToolGroup
 import io.legado.app.domain.model.AiToolDefinition
 import io.legado.app.domain.model.AiToolResult
+import io.legado.app.help.ai.AiWorldBookManager
+import io.legado.app.help.ai.AiMemoryExtended
+import io.legado.app.domain.model.AiWorldBook
+import io.legado.app.domain.model.AiImageRequest
+import io.legado.app.domain.model.AiExtendedMemory
+import io.legado.app.domain.model.AiCapability
+import io.legado.app.domain.model.AiWorldBookEntry
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.config.AiToolGroupSettings
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.Debug
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.help.http.BackstageWebView
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
@@ -41,6 +49,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.uuid.Uuid
@@ -57,6 +66,7 @@ class AiToolRepository(
     private val aiProfileGateway: AiProfileGateway,
     private val bookSourceRepository: BookSourceRepository,
     private val bookSourceDao: BookSourceDao,
+    private val aiImageGateway: io.legado.app.domain.gateway.AiImageGateway,
 ) : AiToolGateway {
 
     /**
@@ -125,6 +135,26 @@ class AiToolRepository(
             TOOL_WEB_SEARCH -> webSearch(args)
             TOOL_SEARCH_WITH_BOOK_SOURCE -> searchWithBookSource(args)
             TOOL_DEBUG_BOOK_SOURCE -> debugBookSource(args)
+            TOOL_WS_LIST_FILES -> AiWorkspaceToolKit.listFiles(args)
+            TOOL_WS_READ_FILE -> AiWorkspaceToolKit.readFile(args)
+            TOOL_WS_SEARCH_FILES -> AiWorkspaceToolKit.searchFiles(args)
+            TOOL_WS_WRITE_FILE -> AiWorkspaceToolKit.writeFile(args)
+            TOOL_WS_REPLACE_TEXT -> AiWorkspaceToolKit.replaceText(args)
+            TOOL_WS_REPLACE_REGEX -> AiWorkspaceToolKit.replaceRegex(args)
+            TOOL_WS_INSERT_TEXT -> AiWorkspaceToolKit.insertText(args)
+            TOOL_WS_DELETE_FILE -> AiWorkspaceToolKit.deleteFile(args)
+            TOOL_WS_LIST_BACKUPS -> AiWorkspaceToolKit.listBackups(args)
+            TOOL_WS_RESTORE_BACKUP -> AiWorkspaceToolKit.restoreBackup(args)
+            TOOL_WB_LIST -> listWorldBooks(args)
+            TOOL_WB_UPSERT -> upsertWorldBook(args)
+            TOOL_WB_DELETE -> deleteWorldBook(args)
+            TOOL_WB_UPSERT_ENTRY -> upsertWorldBookEntry(args)
+            TOOL_WB_DELETE_ENTRY -> deleteWorldBookEntry(args)
+            TOOL_GENERATE_IMAGE -> generateImage(args)
+            TOOL_READING_AJAX -> readingAjax(args)
+            TOOL_READING_WEBVIEW -> readingWebview(args)
+            TOOL_SAVE_EXT_MEMORY -> saveExtendedMemory(args)
+            TOOL_SEARCH_EXT_MEMORY -> searchExtendedMemory(args)
             else -> """{"error":"Unknown tool: ${call.name}"}"""
         }
         AiToolResult(
@@ -954,6 +984,226 @@ class AiToolRepository(
         )
     }
 
+    // ---------------- 扩展记忆工具 ----------------
+
+    private fun saveExtendedMemory(args: JsonObject): String {
+        val content = args.string("content")?.trim().orEmpty()
+        if (content.isBlank()) return """{"error":"content is required"}"""
+        val id = args.string("id")?.trim()?.takeIf { it.isNotBlank() } ?: Uuid.random().toString()
+        val tags = args.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.map { it.asString.trim() }?.filter { it.isNotBlank() }
+            ?: args.string("tags")?.split(",", "，")?.map { it.trim() }
+                ?.filter { it.isNotBlank() } ?: emptyList()
+        AiMemoryExtended.upsert(
+            AiExtendedMemory(
+                id = id,
+                content = content,
+                tags = tags,
+                importance = args.int("importance", 0).coerceIn(-10, 100),
+                enabled = args.bool("enabled", true),
+            )
+        )
+        return GSON.toJson(mapOf("ok" to true, "id" to id))
+    }
+
+    private fun searchExtendedMemory(args: JsonObject): String {
+        val query = args.string("query")?.trim().orEmpty()
+        val limit = args.int("limit", 10).coerceIn(1, 50)
+        val hits = AiMemoryExtended.search(query, limit)
+        return GSON.toJson(mapOf(
+            "ok" to true,
+            "query" to query,
+            "count" to hits.size,
+            "memories" to hits.map { mapOf("id" to it.id, "content" to it.content, "tags" to it.tags, "importance" to it.importance) }
+        ))
+    }
+
+    // ---------------- 阅读网络工具 ----------------
+
+    /** 用 AnalyzeUrl 发起真实 HTTP 请求（支持书源 header/cookie），返回状态码与正文。 */
+    private suspend fun readingAjax(args: JsonObject): String {
+        val url = args.string("url")?.trim().orEmpty()
+        if (url.isBlank()) return """{"error":"url is required"}"""
+        val method = args.string("method")?.trim()?.uppercase() ?: "GET"
+        val body = args.string("body")
+        val maxChars = args.int("maxChars", 8000).coerceIn(200, 50000)
+        val headerMap = args.get("headers")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.entrySet()?.associate { it.key to it.value.asString }
+        return runCatching {
+            val au = AnalyzeUrl(
+                mUrl = url,
+                headerMapF = headerMap,
+                hasLoginHeader = args.bool("useSourceHeaders", false),
+            )
+            val resp = au.getResponseAwait()
+            val text = resp.body?.string().orEmpty()
+            GSON.toJson(mapOf(
+                "ok" to true,
+                "status" to resp.code,
+                "url" to resp.request.url.toString(),
+                "chars" to text.length,
+                "body" to if (text.length > maxChars) text.take(maxChars) else text
+            ))
+        }.getOrElse {
+            GSON.toJson(mapOf("ok" to false, "error" to ("Request failed: " + (it.message ?: it.toString()))))
+        }
+    }
+
+    /** 用后台 WebView 渲染 JS 页面后取 HTML，适合需要 JS 才能看到内容的站点。 */
+    private suspend fun readingWebview(args: JsonObject): String {
+        val url = args.string("url")?.trim().orEmpty()
+        if (url.isBlank()) return """{"error":"url is required"}"""
+        val javaScript = args.string("javaScript")?.trim()?.takeIf { it.isNotBlank() }
+        val maxChars = args.int("maxChars", 12000).coerceIn(200, 50000)
+        return runCatching {
+            val wv = BackstageWebView(
+                url = url,
+                javaScript = javaScript,
+                delayTime = args.int("delayMs", 800).coerceIn(0, 10000).toLong(),
+                timeout = args.int("timeoutMs", 30000).coerceIn(5000, 120000).toLong(),
+            )
+            val resp = wv.getStrResponse()
+            val text = resp.body.orEmpty()
+            GSON.toJson(mapOf(
+                "ok" to true,
+                "url" to url,
+                "chars" to text.length,
+                "html" to if (text.length > maxChars) text.take(maxChars) else text
+            ))
+        }.getOrElse {
+            GSON.toJson(mapOf("ok" to false, "error" to ("WebView failed: " + (it.message ?: it.toString()))))
+        }
+    }
+
+    // ---------------- 生图工具 ----------------
+
+    private suspend fun generateImage(args: JsonObject): String {
+        val prompt = args.string("prompt")?.trim().orEmpty()
+        if (prompt.isBlank()) return """{"error":"prompt is required: describe the image to generate."}"""
+        val modelId = args.string("modelId")?.trim()?.takeIf { it.isNotBlank() }
+        // 选模型：显式指定优先；否则从配置里找带图像生成能力的模型。
+        val modelConfig = if (modelId != null) {
+            aiProfileGateway.getModelConfig(modelId)
+        } else {
+            val imageProtocols = setOf(
+                "openai_images", "gemini_images", "gemini_images_legacy",
+                "seedream_images", "dashscope_images", "xai_images", "siliconflow_images"
+            )
+            aiProfileGateway.observeModels().first()
+                .firstOrNull { m ->
+                    m.enabled && (
+                        m.capabilities.contains(AiCapability.IMAGE_GENERATION, ignoreCase = true) ||
+                            runCatching { aiProfileGateway.getProvider(m.providerId)?.protocol }
+                                .getOrNull() in imageProtocols
+                        )
+                }?.let { aiProfileGateway.getModelConfig(it.id) }
+        } ?: return """{"error":"No image-generation model configured. Set one up in AI settings or pass modelId."}"""
+
+        val result = runCatching {
+            aiImageGateway.generate(AiImageRequest(model = modelConfig, prompt = prompt))
+        }.getOrElse {
+            return GSON.toJson(mapOf("ok" to false, "error" to ("Image generation failed: " + (it.message ?: it.toString()))))
+        }
+        // 保存到工作区 images 目录
+        val dir = java.io.File(io.legado.app.ui.ai.chat.AiWorkspaceFiles.exportDir, "images").apply { mkdirs() }
+        val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+        val file = java.io.File(dir, "img_${ts}_${kotlin.uuid.Uuid.random().toString().take(8)}.png")
+        runCatching { file.writeBytes(result.bytes) }
+            .getOrElse { return GSON.toJson(mapOf("ok" to false, "error" to ("Failed to save image: " + it.message))) }
+        return GSON.toJson(mapOf(
+            "ok" to true,
+            "imagePath" to file.absolutePath,
+            "model" to modelConfig.displayName,
+            "prompt" to prompt,
+            "bytes" to result.bytes.size
+        ))
+    }
+
+    // ---------------- 世界书工具 ----------------
+
+    private fun listWorldBooks(args: JsonObject): String {
+        val books = AiWorldBookManager.all()
+        return GSON.toJson(mapOf(
+            "ok" to true,
+            "count" to books.size,
+            "books" to books.map { b ->
+                mapOf(
+                    "id" to b.id, "name" to b.name, "description" to b.description,
+                    "enabled" to b.enabled, "scope" to b.scope, "bookKey" to b.bookKey,
+                    "entries" to b.entries.map { e ->
+                        mapOf("id" to e.id, "title" to e.title, "content" to e.content,
+                            "keywords" to e.keywords, "constant" to e.constant, "enabled" to e.enabled)
+                    }
+                )
+            }
+        ))
+    }
+
+    private fun upsertWorldBook(args: JsonObject): String {
+        val name = args.string("name")?.trim().orEmpty()
+        if (name.isBlank()) return """{"error":"name is required"}"""
+        val id = args.string("id")?.trim()?.takeIf { it.isNotBlank() } ?: Uuid.random().toString()
+        val existing = AiWorldBookManager.get(id)
+        val book = AiWorldBook(
+            id = id,
+            name = name,
+            description = args.string("description")?.trim().orEmpty(),
+            enabled = args.bool("enabled", true),
+            scope = args.string("scope")?.trim()?.takeIf { it in setOf("global", "book") } ?: "global",
+            bookKey = args.string("bookKey")?.trim().orEmpty(),
+            maxEntries = args.int("maxEntries", 12).coerceIn(1, 40),
+            entries = existing?.entries ?: mutableListOf()
+        )
+        AiWorldBookManager.upsert(book)
+        return GSON.toJson(mapOf("ok" to true, "id" to id, "name" to name))
+    }
+
+    private fun deleteWorldBook(args: JsonObject): String {
+        val id = args.string("id")?.trim().orEmpty()
+        if (id.isBlank()) return """{"error":"id is required"}"""
+        val ok = AiWorldBookManager.delete(id)
+        return GSON.toJson(mapOf("ok" to ok, "id" to id))
+    }
+
+    private fun upsertWorldBookEntry(args: JsonObject): String {
+        val bookId = args.string("bookId")?.trim().orEmpty()
+        if (bookId.isBlank()) return """{"error":"bookId is required"}"""
+        val book = AiWorldBookManager.get(bookId)
+            ?: return """{"error":"World book not found. Call list_world_books first."}"""
+        val content = args.string("content")?.trim().orEmpty()
+        if (content.isBlank()) return """{"error":"content is required"}"""
+        val entryId = args.string("id")?.trim()?.takeIf { it.isNotBlank() } ?: Uuid.random().toString()
+        val keywords = args.get("keywords")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.map { it.asString.trim() }?.filter { it.isNotBlank() }?.toMutableList()
+            ?: args.string("keywords")?.split(",", "，")?.map { it.trim() }
+                ?.filter { it.isNotBlank() }?.toMutableList() ?: mutableListOf()
+        val entry = AiWorldBookEntry(
+            id = entryId,
+            title = args.string("title")?.trim().orEmpty(),
+            content = content,
+            keywords = keywords,
+            enabled = args.bool("enabled", true),
+            constant = args.bool("constant", false),
+            priority = args.int("priority", 0),
+            order = args.int("order", book.entries.size)
+        )
+        val idx = book.entries.indexOfFirst { it.id == entryId }
+        if (idx >= 0) book.entries[idx] = entry else book.entries.add(entry)
+        AiWorldBookManager.upsert(book)
+        return GSON.toJson(mapOf("ok" to true, "bookId" to bookId, "entryId" to entryId))
+    }
+
+    private fun deleteWorldBookEntry(args: JsonObject): String {
+        val bookId = args.string("bookId")?.trim().orEmpty()
+        val entryId = args.string("entryId")?.trim().orEmpty()
+        if (bookId.isBlank() || entryId.isBlank()) return """{"error":"bookId and entryId are required"}"""
+        val book = AiWorldBookManager.get(bookId)
+            ?: return """{"error":"World book not found."}"""
+        val removed = book.entries.removeAll { it.id == entryId }
+        if (removed) AiWorldBookManager.upsert(book)
+        return GSON.toJson(mapOf("ok" to removed, "bookId" to bookId, "entryId" to entryId))
+    }
+
     /**
      * 联网关键词搜索（无需第三方 API key）：抓取 Bing 搜索结果页并解析出标题/链接/摘要。
      * 失败时返回结构化错误，不影响其它工具。返回前按 maxResults 截断。
@@ -1319,6 +1569,30 @@ class AiToolRepository(
         const val TOOL_WEB_SEARCH = "web_search"
         const val TOOL_SEARCH_WITH_BOOK_SOURCE = "search_with_book_source"
         const val TOOL_DEBUG_BOOK_SOURCE = "debug_book_source"
+        // Workspace 文件工具
+        const val TOOL_WS_LIST_FILES = "workspace_list_files"
+        const val TOOL_WS_READ_FILE = "workspace_read_file"
+        const val TOOL_WS_SEARCH_FILES = "workspace_search_files"
+        const val TOOL_WS_WRITE_FILE = "workspace_write_file"
+        const val TOOL_WS_REPLACE_TEXT = "workspace_replace_text"
+        const val TOOL_WS_REPLACE_REGEX = "workspace_replace_regex"
+        const val TOOL_WS_INSERT_TEXT = "workspace_insert_text"
+        const val TOOL_WS_DELETE_FILE = "workspace_delete_file"
+        const val TOOL_WS_LIST_BACKUPS = "workspace_list_backups"
+        const val TOOL_WS_RESTORE_BACKUP = "workspace_restore_backup"
+        // 世界书工具
+        const val TOOL_WB_LIST = "list_world_books"
+        const val TOOL_WB_UPSERT = "upsert_world_book"
+        const val TOOL_WB_DELETE = "delete_world_book"
+        const val TOOL_WB_UPSERT_ENTRY = "upsert_world_book_entry"
+        const val TOOL_WB_DELETE_ENTRY = "delete_world_book_entry"
+        const val TOOL_GENERATE_IMAGE = "generate_image"
+        // 阅读网络工具
+        const val TOOL_READING_AJAX = "reading_ajax"
+        const val TOOL_READING_WEBVIEW = "reading_webview"
+        // 扩展记忆工具（全文检索）
+        const val TOOL_SAVE_EXT_MEMORY = "save_extended_memory"
+        const val TOOL_SEARCH_EXT_MEMORY = "search_extended_memory"
 
         /** 每个工具归属的分组；分组开关按这个表过滤 tools，未登记的工具视为常开。 */
         private val toolGroups = mapOf(
@@ -1353,6 +1627,26 @@ class AiToolRepository(
             TOOL_WEB_SEARCH to AiToolGroup.BookSource,
             TOOL_SEARCH_WITH_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_DEBUG_BOOK_SOURCE to AiToolGroup.BookSource,
+            TOOL_WS_LIST_FILES to AiToolGroup.Writeback,
+            TOOL_WS_READ_FILE to AiToolGroup.Writeback,
+            TOOL_WS_SEARCH_FILES to AiToolGroup.Writeback,
+            TOOL_WS_WRITE_FILE to AiToolGroup.Writeback,
+            TOOL_WS_REPLACE_TEXT to AiToolGroup.Writeback,
+            TOOL_WS_REPLACE_REGEX to AiToolGroup.Writeback,
+            TOOL_WS_INSERT_TEXT to AiToolGroup.Writeback,
+            TOOL_WS_DELETE_FILE to AiToolGroup.Writeback,
+            TOOL_WS_LIST_BACKUPS to AiToolGroup.Writeback,
+            TOOL_WS_RESTORE_BACKUP to AiToolGroup.Writeback,
+            TOOL_WB_LIST to AiToolGroup.Knowledge,
+            TOOL_WB_UPSERT to AiToolGroup.Writeback,
+            TOOL_WB_DELETE to AiToolGroup.Writeback,
+            TOOL_WB_UPSERT_ENTRY to AiToolGroup.Writeback,
+            TOOL_WB_DELETE_ENTRY to AiToolGroup.Writeback,
+            TOOL_GENERATE_IMAGE to AiToolGroup.Writeback,
+            TOOL_READING_AJAX to AiToolGroup.BookSource,
+            TOOL_READING_WEBVIEW to AiToolGroup.BookSource,
+            TOOL_SAVE_EXT_MEMORY to AiToolGroup.Memory,
+            TOOL_SEARCH_EXT_MEMORY to AiToolGroup.Memory,
         )
 
         private fun toolGroupOf(toolName: String): AiToolGroup? = toolGroups[toolName]
@@ -1368,6 +1662,18 @@ class AiToolRepository(
             TOOL_DELETE_MEMORY,
             TOOL_CREATE_BOOK_SOURCE,
             TOOL_UPDATE_BOOK_SOURCE,
+            TOOL_WS_WRITE_FILE,
+            TOOL_WS_REPLACE_TEXT,
+            TOOL_WS_REPLACE_REGEX,
+            TOOL_WS_INSERT_TEXT,
+            TOOL_WS_DELETE_FILE,
+            TOOL_WS_RESTORE_BACKUP,
+            TOOL_WB_UPSERT,
+            TOOL_WB_DELETE,
+            TOOL_WB_UPSERT_ENTRY,
+            TOOL_WB_DELETE_ENTRY,
+            TOOL_GENERATE_IMAGE,
+            TOOL_SAVE_EXT_MEMORY,
         )
 
         private val tools = listOf(
@@ -1727,6 +2033,182 @@ class AiToolRepository(
                     "target" to stringSchema("One of search, explore, info, toc, content. Default search."),
                     "key" to stringSchema("Keyword for search; URL for info/toc/content/explore."),
                     "timeoutSeconds" to intSchema("Maximum seconds to wait for the session, default 45.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_LIST_FILES,
+                description = "List files and folders in the AI workspace. Pass path to browse a subfolder; leave empty for root. Use this to see what files are available before reading or writing.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative folder path in workspace. Empty = root.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_READ_FILE,
+                description = "Read the UTF-8 text content of a workspace file. Use workspace_list_files first to discover paths.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path in workspace."),
+                    "maxChars" to intSchema("Maximum characters to return, default 20000.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_SEARCH_FILES,
+                description = "Search for a keyword across workspace files and return matching snippets.",
+                inputSchema = objectSchema(
+                    "query" to stringSchema("Keyword to search (case-insensitive)."),
+                    "path" to stringSchema("Optional folder to search in. Empty = whole workspace."),
+                    "extension" to stringSchema("Optional file extension filter, e.g. md or json."),
+                    "maxResults" to intSchema("Maximum matches to return, default 20.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_WRITE_FILE,
+                description = "Write text content to a workspace file (creates parent folders). An automatic backup of the old file is made if it exists.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path to write."),
+                    "content" to stringSchema("Full UTF-8 text content to write.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_REPLACE_TEXT,
+                description = "Replace all occurrences of a text string in a workspace file. Backs up the file first.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "oldText" to stringSchema("Exact text to find and replace."),
+                    "newText" to stringSchema("Replacement text.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_REPLACE_REGEX,
+                description = "Replace text in a workspace file using a regular expression. Backs up the file first.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "pattern" to stringSchema("Regex pattern (Kotlin/Java syntax)."),
+                    "replacement" to stringSchema("Replacement text; supports $1 group references.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_INSERT_TEXT,
+                description = "Insert text into a workspace file, either appended at the end or at a specific line number. Backs up the file first.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "text" to stringSchema("Text to insert."),
+                    "line" to intSchema("Insert before this 0-based line number; omit or -1 to append at end.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_DELETE_FILE,
+                description = "Delete a workspace file or folder. A backup of the file is made first when possible.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative path of the file or folder to delete.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_LIST_BACKUPS,
+                description = "List automatic backups created by workspace write/edit/delete operations.",
+                inputSchema = objectSchema()
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_RESTORE_BACKUP,
+                description = "Restore a backup to a workspace path.",
+                inputSchema = objectSchema(
+                    "name" to stringSchema("Exact backup name from workspace_list_backups."),
+                    "target" to stringSchema("Relative destination path to restore the backup to.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WB_LIST,
+                description = "List all world books and their entries. World books inject setting/character facts into the conversation when their keywords are mentioned. Call this first to find a world book id.",
+                inputSchema = objectSchema()
+            ),
+            AiToolDefinition(
+                name = TOOL_WB_UPSERT,
+                description = "Create or update a world book (a collection of setting entries). To add entries use upsert_world_book_entry.",
+                inputSchema = objectSchema(
+                    "id" to stringSchema("World book id. Omit to create a new one."),
+                    "name" to stringSchema("World book name."),
+                    "description" to stringSchema("What this world book is about."),
+                    "scope" to stringSchema("global = all conversations; book = only the book whose url equals bookKey."),
+                    "bookKey" to stringSchema("Book URL to bind when scope=book."),
+                    "enabled" to boolSchema("Whether this world book is active."),
+                    "maxEntries" to intSchema("Max entries to inject, 1-40, default 12.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WB_DELETE,
+                description = "Delete a world book and all its entries.",
+                inputSchema = objectSchema(
+                    "id" to stringSchema("World book id from list_world_books.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WB_UPSERT_ENTRY,
+                description = "Create or update one entry inside a world book. Entries are injected when their keywords appear in conversation; constant entries always inject. Use content for the actual lore text.",
+                inputSchema = objectSchema(
+                    "bookId" to stringSchema("World book id."),
+                    "id" to stringSchema("Entry id. Omit to create a new entry."),
+                    "title" to stringSchema("Short title for this entry."),
+                    "content" to stringSchema("The lore/setting text to inject."),
+                    "keywords" to stringSchema("Comma-separated keywords that trigger this entry."),
+                    "constant" to boolSchema("If true, always inject regardless of keywords."),
+                    "enabled" to boolSchema("Whether this entry is active."),
+                    "priority" to intSchema("Higher priority entries are preferred when limits apply.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WB_DELETE_ENTRY,
+                description = "Delete one entry from a world book.",
+                inputSchema = objectSchema(
+                    "bookId" to stringSchema("World book id."),
+                    "entryId" to stringSchema("Entry id to delete.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_GENERATE_IMAGE,
+                description = "Generate an image from a text prompt using a configured image-generation model, and save it to the workspace images folder. Costs money on paid providers. Requires an image model configured in AI settings, or pass modelId explicitly.",
+                inputSchema = objectSchema(
+                    "prompt" to stringSchema("Detailed description of the image to generate."),
+                    "modelId" to stringSchema("Optional image model id. If omitted, the configured image model is used.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_READING_AJAX,
+                description = "Make a real HTTP request like the app's book-source engine does (supports custom headers and the source's saved login headers). Use for inspecting a target site when writing/debugging book sources. Returns status, final URL and body.",
+                inputSchema = objectSchema(
+                    "url" to stringSchema("Absolute URL to request."),
+                    "method" to stringSchema("HTTP method, default GET."),
+                    "body" to stringSchema("Optional request body for POST."),
+                    "headers" to stringSchema("Optional JSON object of extra request headers."),
+                    "useSourceHeaders" to boolSchema("If true, apply the matching book source's saved headers/cookies."),
+                    "maxChars" to intSchema("Max body characters to return, default 8000.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_READING_WEBVIEW,
+                description = "Load a URL in a background WebView (JS enabled) and return the rendered HTML. Use for pages whose content requires JavaScript. Optional javaScript runs after load to extract or reveal content.",
+                inputSchema = objectSchema(
+                    "url" to stringSchema("Absolute URL to render."),
+                    "javaScript" to stringSchema("Optional JS to run after load, e.g. document.body.innerText."),
+                    "delayMs" to intSchema("Milliseconds to wait after load, default 800."),
+                    "timeoutMs" to intSchema("Overall timeout, default 30000."),
+                    "maxChars" to intSchema("Max HTML characters to return, default 12000.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_SAVE_EXT_MEMORY,
+                description = "Save a long-term memory with full-text search support. Use for durable facts worth remembering across conversations (characters, plot, user preferences). Higher importance memories are injected more reliably.",
+                inputSchema = objectSchema(
+                    "content" to stringSchema("The fact or memory text to save."),
+                    "tags" to stringSchema("Comma-separated tags for search."),
+                    "importance" to intSchema("Importance 0-100; higher memories are injected first and ranked higher."),
+                    "id" to stringSchema("Existing memory id to update; omit to create new.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_SEARCH_EXT_MEMORY,
+                description = "Full-text search long-term memories by keyword. Returns the most relevant memories ranked by matches and importance.",
+                inputSchema = objectSchema(
+                    "query" to stringSchema("Keywords to search (space or comma separated)."),
+                    "limit" to intSchema("Maximum results, default 10.")
                 )
             )
         )
