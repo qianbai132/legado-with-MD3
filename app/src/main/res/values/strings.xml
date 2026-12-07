@@ -2395,7 +2395,7 @@
     <string name="ai_quick_terms">Terms &amp; allusions</string>
     <string name="ai_quick_plot">Plot Q&amp;A</string>
     <string name="ai_quick_note">Quick note</string>
-    <string name="ai_prompt_summary_chapter">Use the local book tools to read %1$s, then summarize this chapter\'s main events, plot points and characters as concise bullets.</string>
+    <string name="ai_prompt_summary_chapter">Use the local book tools to read %1$s, then summarize the main events of this chapter, plot points and characters as concise bullets.</string>
     <string name="ai_prompt_summary_book">Use the local book tools to analyze %1$s: what is the book about? Give me the overall plot, core themes and a character overview.</string>
     <string name="ai_prompt_characters">Analyze %1$s and map out the main characters: their identities, personalities and relationships. Also consult any character profile tools if available.</string>
     <string name="ai_prompt_terms">Find rare words, proper nouns, historical allusions and hard-to-understand sentences in %1$s, and explain each one\'s meaning and background.</string>
@@ -2442,10 +2442,10 @@
     <string name="ai_quick_action_continue">Continue writing</string>
     <string name="ai_quick_action_web_prompt">Please web search for 『%1$s』, summarize key points from reliable sources in concise Chinese, and include source links.</string>
     <string name="ai_quick_action_image_prompt">Please generate an image: %1$s</string>
-    <string name="ai_quick_action_summary_prompt">Use local book tools to read %1$s, then summarize this chapter\'s main events, plot and characters as concise bullets.</string>
+    <string name="ai_quick_action_summary_prompt">Use local book tools to read %1$s, then summarize the main events of this chapter, plot and characters as concise bullets.</string>
     <string name="ai_quick_action_translate_prompt">Translate the following text, preserving meaning and style, output only the translation: %1$s</string>
     <string name="ai_quick_action_continue_prompt">Continue writing the following text, keeping the author's style, point of view and characters, at a moderate length: %1$s</string>
-    <string name="ai_quick_action_web_hint">Enter what to search, e.g. an author\'s biography</string>
+    <string name="ai_quick_action_web_hint">Enter what to search, e.g. an author biography</string>
     <string name="ai_quick_action_image_hint">Describe the image, e.g. an ancient town on a rainy night</string>
     <string name="ai_toolbox_open">Open AI toolbox</string>
     <string name="ai_regenerate">Regenerate</string>
