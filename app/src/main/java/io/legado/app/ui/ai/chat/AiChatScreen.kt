@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -163,6 +164,7 @@ fun AiChatScreen(
     var errorDialogMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var menuSheetShown by remember { mutableStateOf(false) }
+    var toolboxShown by remember { mutableStateOf(false) }
     var conversationToDelete by remember { mutableStateOf<String?>(null) }
     val snackbarActionLabel = stringResource(R.string.details)
     val errorDialogTitle = stringResource(R.string.error_details)
@@ -498,6 +500,14 @@ fun AiChatScreen(
                                     onClear = { onIntent(AiChatIntent.SetReadingContext(null)) }
                                 )
                             }
+                            // v40 可见功能：快捷指令按钮行（联网/生图/总结/工作区/翻译/续写）+ 工具箱入口。
+                            AiQuickActionsBar(
+                                enabled = !state.isSending,
+                                onSendPrompt = { onIntent(AiChatIntent.SendMessage(it)) },
+                                onOpenWorkspace = { onIntent(AiChatIntent.ToggleWorkspace) },
+                                onOpenToolbox = { toolboxShown = true },
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
                             ChatInputBar(
                                 value = draft,
                                 isSending = state.isSending,
@@ -579,7 +589,12 @@ fun AiChatScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        // 右上角：溢出菜单（新对话 / 关闭），模型切换已移入输入框「+」菜单。
+                        // 右上角：工具箱（可见的工具开关）+ 溢出菜单。
+                        MediumTonalButton(
+                            onClick = { toolboxShown = true },
+                            icon = Icons.Default.Build,
+                            contentDescription = stringResource(R.string.ai_toolbox_open)
+                        )
                         Box {
                             MediumTonalButton(
                                 onClick = { overflowExpanded = true },
@@ -645,6 +660,12 @@ fun AiChatScreen(
         onSetPinned = { ids, pinned ->
             onIntent(AiChatIntent.SetConversationsPinned(ids, pinned))
         },
+    )
+
+    // v40 可见功能：AI 工具箱（工具分组开关）。
+    AiToolboxSheet(
+        show = toolboxShown,
+        onDismissRequest = { toolboxShown = false },
     )
 }
 

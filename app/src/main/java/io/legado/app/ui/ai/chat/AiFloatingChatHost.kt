@@ -64,6 +64,17 @@ object AiFloatingChatController {
         _globalFabVisible.value = visible
     }
 
+    /**
+     * 当前是否处于阅读页。阅读页有自己的 AiQuickFab（贴边半隐藏、带书籍上下文），
+     * 因此当阅读页活跃时隐藏全局悬浮球，保证任意时刻屏幕上只有一个 AI 入口，避免两个球重叠。
+     */
+    private val _readerPageActive = MutableStateFlow(false)
+    val readerPageActive = _readerPageActive.asStateFlow()
+
+    fun setReaderPageActive(active: Boolean) {
+        _readerPageActive.value = active
+    }
+
     /** 全局悬浮球位置（dp），跨页面保留。 */
     private val _globalFabX = MutableStateFlow(0f)
     val globalFabX = _globalFabX.asStateFlow()
@@ -132,10 +143,12 @@ fun AiFloatingChatHost() {
     val request by AiFloatingChatController.request.collectAsStateWithLifecycle()
     val minimized by AiFloatingChatController.minimized.collectAsStateWithLifecycle()
     val globalFabVisible by AiFloatingChatController.globalFabVisible.collectAsStateWithLifecycle()
+    val readerPageActive by AiFloatingChatController.readerPageActive.collectAsStateWithLifecycle()
     val req = request
     if (req == null) {
         // 无对话时：常驻全局 AI 入口，任意页面可点开对话。
-        if (globalFabVisible) {
+        // 阅读页有自己的 AiQuickFab（更贴合阅读场景），此处隐藏全局球，避免两个球重叠。
+        if (globalFabVisible && !readerPageActive) {
             GlobalAiFab(onClick = { AiFloatingChatController.openGlobal() })
         }
         return
@@ -237,8 +250,11 @@ private fun AiFloatingChatBubble(
 }
 
 /**
- * 常驻全局 AI 入口悬浮球：无对话时显示，任意页面点击即可打开全局对话。
- * 可拖动、位置跨页面保留；长按隐藏（可通过设置重新开启）。
+ * 常驻全局 AI 入口悬浮球：无对话、且不在阅读页时显示，点击即可打开全局对话。
+ * 可拖动、位置跨页面保留；松手吸附到左右边缘，避免停在屏幕中间遮挡正文。
+ *
+ * 注意：这里刻意**不做长按隐藏**——此前长按会直接隐藏且没有恢复入口，
+ * 用户反馈「长按消失后找不到」。现在长按改为无副作用，球始终可见可恢复。
  */
 @Composable
 private fun GlobalAiFab(onClick: () -> Unit) {
@@ -247,18 +263,25 @@ private fun GlobalAiFab(onClick: () -> Unit) {
     val screenW = configuration.screenWidthDp.toFloat()
     val screenH = configuration.screenHeightDp.toFloat()
     val size = 52f
+    // 边界约束：顶部留出状态栏，底部留出导航栏/听书胶囊，避免挡住内容和误触。
+    val topLimit = 72f
+    val bottomGap = 132f
+    val minY = topLimit
+    val maxY = (screenH - size - bottomGap).coerceAtLeast(minY)
+    val maxX = (screenW - size).coerceAtLeast(0f)
+
     var offsetX by remember { mutableFloatStateOf(AiFloatingChatController.globalFabX.value) }
     var offsetY by remember { mutableFloatStateOf(AiFloatingChatController.globalFabY.value) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (offsetX == 0f && offsetY == 0f) {
-            offsetX = (screenW - size - 16f).coerceAtLeast(0f)
-            offsetY = (screenH - size - 160f).coerceAtLeast(0f)
+            offsetX = maxX - 16f
+            offsetY = maxY
         }
     }
     LaunchedEffect(screenW, screenH) {
-        offsetX = offsetX.coerceIn(0f, (screenW - size).coerceAtLeast(0f))
-        offsetY = offsetY.coerceIn(0f, (screenH - size).coerceAtLeast(0f))
+        offsetX = offsetX.coerceIn(0f, maxX)
+        offsetY = offsetY.coerceIn(minY, maxY)
     }
     val shownX by animateFloatAsState(
         targetValue = offsetX,
@@ -282,21 +305,22 @@ private fun GlobalAiFab(onClick: () -> Unit) {
                     onDragStart = { dragging = true },
                     onDragEnd = {
                         dragging = false
+                        // 松手吸附到左右边缘，避免停在正中间挡正文。
+                        offsetX = if (offsetX < screenW / 2f) 8f else maxX - 8f
+                        offsetY = offsetY.coerceIn(minY, maxY)
                         AiFloatingChatController.setGlobalFabPosition(offsetX, offsetY)
                     },
                     onDragCancel = { dragging = false },
                 ) { change, amount ->
                     change.consume()
-                    offsetX = (offsetX + amount.x / density.density)
-                        .coerceIn(0f, (screenW - size).coerceAtLeast(0f))
-                    offsetY = (offsetY + amount.y / density.density)
-                        .coerceIn(0f, (screenH - size).coerceAtLeast(0f))
+                    offsetX = (offsetX + amount.x / density.density).coerceIn(0f, maxX)
+                    offsetY = (offsetY + amount.y / density.density).coerceIn(minY, maxY)
                 }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClick() },
-                    onLongPress = { AiFloatingChatController.setGlobalFabVisible(false) },
+                    // 长按不再隐藏，避免「消失后找不到」；无副作用即可。
                 )
             },
     ) {

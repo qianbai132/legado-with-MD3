@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Surface
@@ -58,6 +59,9 @@ import io.legado.app.ui.ai.chat.AiChatViewModel
 import io.legado.app.ui.ai.chat.AiConversationMenuSheet
 import io.legado.app.ui.ai.chat.AiGeneratedMessageContent
 import io.legado.app.ui.ai.chat.AiReadingContext
+import io.legado.app.ui.ai.chat.AiQuickActionsBar
+import io.legado.app.ui.ai.chat.AiToolboxSheet
+import io.legado.app.ui.ai.chat.AiWorkspaceSheet
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
@@ -166,6 +170,7 @@ fun AiBookChatWindow(
 
     var menuSheetShown by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
+    var toolboxShown by remember { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(if (maximized) 12.dp else 20.dp),
@@ -225,6 +230,11 @@ fun AiBookChatWindow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                MediumTonalButton(
+                    onClick = { toolboxShown = true },
+                    icon = Icons.Default.Build,
+                    contentDescription = stringResource(R.string.ai_toolbox_open),
+                )
                 Box {
                     MediumTonalButton(
                         onClick = { overflowExpanded = true },
@@ -336,6 +346,15 @@ fun AiBookChatWindow(
                 }
             }
 
+            // v40 可见功能：快捷指令按钮行（与主对话框一致）。
+            AiQuickActionsBar(
+                enabled = !state.isSending,
+                onSendPrompt = { viewModel.onIntent(AiChatIntent.SendMessage(it)) },
+                onOpenWorkspace = { viewModel.onIntent(AiChatIntent.ToggleWorkspace) },
+                onOpenToolbox = { toolboxShown = true },
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+
             // 输入栏：前置「添加」触发器（切换模型 + 思考模式 + 技能）。
             // 划词「AI」入口带进来的文字预填到输入框。
             var draft by remember { mutableStateOf(if (skillId == null) initialDraft else "") }
@@ -414,4 +433,18 @@ fun AiBookChatWindow(
         onRenameConversation = { id, title -> viewModel.onIntent(AiChatIntent.RenameConversation(id, title)) },
         onSetPinned = { ids, pinned -> viewModel.onIntent(AiChatIntent.SetConversationsPinned(ids, pinned)) },
     )
+
+    // v40 可见功能：工具箱分组开关 + 工作区面板，与主对话框功能一致。
+    AiToolboxSheet(
+        show = toolboxShown,
+        onDismissRequest = { toolboxShown = false },
+    )
+    if (state.workspaceOpen) {
+        AiWorkspaceSheet(
+            artifacts = state.workspaceArtifacts,
+            workspaceFiles = state.workspaceFiles,
+            onExport = { viewModel.onIntent(AiChatIntent.ExportWorkspace) },
+            onDismiss = { viewModel.onIntent(AiChatIntent.CloseWorkspace) },
+        )
+    }
 }

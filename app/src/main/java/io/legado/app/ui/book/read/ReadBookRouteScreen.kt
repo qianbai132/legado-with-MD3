@@ -190,6 +190,12 @@ fun ReadBookRouteScreen(
     val readerRenderState by readerSessionViewModel.uiState.collectAsStateWithLifecycle()
     // AI 悬浮对话窗已存在时隐藏阅读页悬浮球，避免同时出现两个悬浮入口。
     val aiChatActive by AiFloatingChatController.request.collectAsStateWithLifecycle()
+    // 阅读页活跃期间打开全局悬浮球屏蔽标记：阅读页用自己的 AiQuickFab，
+    // MainActivity 顶层的全局 AI 球在此期间隐藏，避免屏幕同时出现两个球重叠。
+    DisposableEffect(Unit) {
+        AiFloatingChatController.setReaderPageActive(true)
+        onDispose { AiFloatingChatController.setReaderPageActive(false) }
+    }
     val readerPageWindow = readerRenderState.pageWindow
     val readerPaginationError = readerRenderState.paginationError
     val readerBackground = readerRenderState.background
