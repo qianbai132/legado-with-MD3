@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read
 
+import android.content.ClipData
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -31,11 +32,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,12 +56,15 @@ import io.legado.app.ui.ai.chat.AiChatIntent
 import io.legado.app.ui.ai.chat.AiChatOverflowMenu
 import io.legado.app.ui.ai.chat.AiChatViewModel
 import io.legado.app.ui.ai.chat.AiConversationMenuSheet
+import io.legado.app.ui.ai.chat.AiGeneratedMessageContent
 import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
+import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
 
@@ -90,6 +97,8 @@ fun AiBookChatWindow(
     // 移除 nonce：同一本书复用同一个 ViewModel（同一会话），打开悬浮窗不再每次新建。
     val viewModel: AiChatViewModel = koinViewModel(key = "bookChat_${bookUrl.hashCode()}")
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -256,30 +265,72 @@ fun AiBookChatWindow(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 6.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
                 items(state.messages, key = { it.id }) { msg ->
+                    // 与主对话框完全一致的富文本渲染：Markdown / 思考链 / 工具时间线 / 书籍卡片 / 复制 / 分支。
                     val isUser = msg.role == AiMessageRole.USER
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isUser) LegadoTheme.colorScheme.primaryContainer
-                        else LegadoTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.padding(vertical = 3.dp),
-                    ) {
-                        AppText(
-                            text = msg.content,
-                            style = LegadoTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(10.dp),
+                    val messageCard = @Composable {
+                        AiGeneratedMessageContent(
+                            isUser = isUser,
+                            isAssistant = msg.role == AiMessageRole.ASSISTANT,
+                            isStreaming = false,
+                            message = msg,
+                            onCopy = {
+                                scope.launch {
+                                    runCatching {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText("content", msg.content))
+                                        )
+                                    }
+                                }
+                            },
+                            onRegenerate = if (msg.role == AiMessageRole.ASSISTANT && msg.parentMessageId != null) {
+                                { viewModel.onIntent(AiChatIntent.RegenerateMessage(msg.id)) }
+                            } else null,
+                            onSwitchBranch = if (msg.totalBranches > 1) { direction ->
+                                val siblings = state.messages.filter {
+                                    it.parentMessageId == msg.parentMessageId && it.role == msg.role
+                                }
+                                val currentIdx = siblings.indexOfFirst { it.id == msg.id }
+                                if (currentIdx >= 0) {
+                                    val targetIdx = when (direction) {
+                                        -1 -> (currentIdx - 1).coerceAtLeast(0)
+                                        1 -> (currentIdx + 1).coerceAtMost(siblings.size - 1)
+                                        else -> currentIdx
+                                    }
+                                    siblings.getOrNull(targetIdx)?.let {
+                                        viewModel.onIntent(AiChatIntent.SwitchBranch(it.id))
+                                    }
+                                }
+                            } else null,
+                            modifier = if (isUser) Modifier.padding(12.dp)
+                            else Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                         )
+                    }
+                    if (isUser) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            GlassCard(
+                                containerColor = LegadoTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.fillMaxWidth(0.92f),
+                            ) { messageCard() }
+                        }
+                    } else {
+                        messageCard()
                     }
                 }
                 state.streamingMessage?.let { streaming ->
                     item {
-                        AppText(
-                            text = streaming.content.ifBlank { "…" },
-                            style = LegadoTheme.typography.bodyMedium,
-                            color = LegadoTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
+                        AiGeneratedMessageContent(
+                            isUser = false,
+                            isAssistant = true,
+                            isStreaming = true,
+                            message = streaming,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                         )
                     }
                 }

@@ -122,6 +122,7 @@ class AiToolRepository(
             TOOL_CREATE_BOOK_SOURCE -> createBookSource(args)
             TOOL_UPDATE_BOOK_SOURCE -> updateBookSource(args)
             TOOL_FETCH_WEB_PAGE -> fetchWebPage(args)
+            TOOL_WEB_SEARCH -> webSearch(args)
             TOOL_SEARCH_WITH_BOOK_SOURCE -> searchWithBookSource(args)
             TOOL_DEBUG_BOOK_SOURCE -> debugBookSource(args)
             else -> """{"error":"Unknown tool: ${call.name}"}"""
@@ -953,6 +954,56 @@ class AiToolRepository(
         )
     }
 
+    /**
+     * 联网关键词搜索（无需第三方 API key）：抓取 Bing 搜索结果页并解析出标题/链接/摘要。
+     * 失败时返回结构化错误，不影响其它工具。返回前按 maxResults 截断。
+     */
+    private suspend fun webSearch(args: JsonObject): String = withContext(Dispatchers.IO) {
+        val query = args.string("query").orEmpty().trim()
+        if (query.isBlank()) return@withContext toolError("query is required: the keyword to search on the web.")
+        val limit = args.int("limit", 8).coerceIn(1, 10)
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        val url = "https://www.bing.com/search?q=$encoded&setlang=zh-cn"
+        val request = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36")
+            .build()
+        val html = runCatching {
+            io.legado.app.help.http.okHttpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext toolError("Search request failed with HTTP ${resp.code}")
+                resp.body?.string().orEmpty()
+            }
+        }.getOrElse {
+            return@withContext toolError("Search request failed: ${it.message ?: it.toString()}")
+        }
+        if (html.isBlank()) return@withContext toolError("Search returned empty page.")
+        val doc = runCatching { org.jsoup.Jsoup.parse(html) }.getOrNull()
+            ?: return@withContext toolError("Failed to parse search results.")
+        val results = mutableListOf<Map<String, Any?>>()
+        for (li in doc.select("li.b_algo")) {
+            if (results.size >= limit) break
+            val a = li.selectFirst("h2 a") ?: continue
+            val title = a.text().trim()
+            val href = a.attr("abs:href").ifBlank { a.attr("href") }
+            if (title.isBlank() || href.isBlank()) continue
+            val snippet = li.selectFirst(".b_caption p, .b_snippet, p")?.text()?.trim().orEmpty()
+            results += mapOf(
+                "title" to title,
+                "url" to href,
+                "snippet" to snippet.take(600)
+            )
+        }
+        GSON.toJson(
+            mapOf(
+                "ok" to results.isNotEmpty(),
+                "query" to query,
+                "engine" to "bing",
+                "returned" to results.size,
+                "results" to results
+            )
+        )
+    }
+
     /** 用某个书源真跑一次搜索，返回结构化结果——这是验证 searchUrl / ruleSearch 最快的手段。 */
     private suspend fun searchWithBookSource(args: JsonObject): String {
         val source = resolveBookSource(args)
@@ -1265,6 +1316,7 @@ class AiToolRepository(
         const val TOOL_CREATE_BOOK_SOURCE = "create_book_source"
         const val TOOL_UPDATE_BOOK_SOURCE = "update_book_source"
         const val TOOL_FETCH_WEB_PAGE = "fetch_web_page"
+        const val TOOL_WEB_SEARCH = "web_search"
         const val TOOL_SEARCH_WITH_BOOK_SOURCE = "search_with_book_source"
         const val TOOL_DEBUG_BOOK_SOURCE = "debug_book_source"
 
@@ -1298,6 +1350,7 @@ class AiToolRepository(
             TOOL_CREATE_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_UPDATE_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_FETCH_WEB_PAGE to AiToolGroup.BookSource,
+            TOOL_WEB_SEARCH to AiToolGroup.BookSource,
             TOOL_SEARCH_WITH_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_DEBUG_BOOK_SOURCE to AiToolGroup.BookSource,
         )
@@ -1644,6 +1697,14 @@ class AiToolRepository(
                     "sourceUrl" to stringSchema("Optional book source url whose headers and cookies should be applied."),
                     "maxChars" to intSchema("Maximum characters of body to return, default 8000."),
                     "useWebView" to boolSchema("Render with WebView instead of a plain HTTP request. Slower, needed for JS-rendered pages.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WEB_SEARCH,
+                description = "Search the public web by keyword (via Bing, no API key needed). Use for real-world facts, news, or anything outside the local bookshelf. Returns title/url/snippet for each hit.",
+                inputSchema = objectSchema(
+                    "query" to stringSchema("Required keyword or question to search on the web."),
+                    "limit" to intSchema("Maximum number of results to return, 1-10, default 8.")
                 )
             ),
             AiToolDefinition(

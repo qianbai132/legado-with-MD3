@@ -217,7 +217,11 @@ class AiChatViewModel(
             val conversation = when {
                 existingId != null && aiChatGateway.getConversation(existingId) != null -> existingId
                 else -> {
-                    val title = "《${context.bookName}》对话".take(40)
+                    val title = if (context.bookName.isBlank()) {
+                        "全局对话"
+                    } else {
+                        "《${context.bookName}》对话".take(40)
+                    }
                     val created = aiChatGateway.createConversation(title).id
                     AppConfigStore.putString(key, created)
                     created
@@ -241,7 +245,11 @@ class AiChatViewModel(
     private fun freshBookChat(context: AiReadingContext, skillId: String?, skillName: String?) {
         _uiState.update { it.copy(readingContext = context, activeSkillName = skillName) }
         viewModelScope.launch {
-            val title = "《${context.bookName}》对话".take(40)
+            val title = if (context.bookName.isBlank()) {
+                "全局对话"
+            } else {
+                "《${context.bookName}》对话".take(40)
+            }
             val created = aiChatGateway.createConversation(title).id
             selectConversation(created)
             if (!skillId.isNullOrBlank()) {

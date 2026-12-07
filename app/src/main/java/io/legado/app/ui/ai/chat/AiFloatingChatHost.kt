@@ -56,6 +56,43 @@ object AiFloatingChatController {
     private val _minimized = MutableStateFlow(false)
     val minimized = _minimized.asStateFlow()
 
+    /** 全局悬浮球开关：无对话时是否显示常驻 AI 入口。 */
+    private val _globalFabVisible = MutableStateFlow(true)
+    val globalFabVisible = _globalFabVisible.asStateFlow()
+
+    fun setGlobalFabVisible(visible: Boolean) {
+        _globalFabVisible.value = visible
+    }
+
+    /** 全局悬浮球位置（dp），跨页面保留。 */
+    private val _globalFabX = MutableStateFlow(0f)
+    val globalFabX = _globalFabX.asStateFlow()
+    private val _globalFabY = MutableStateFlow(0f)
+    val globalFabY = _globalFabY.asStateFlow()
+
+    fun setGlobalFabPosition(x: Float, y: Float) {
+        _globalFabX.value = x
+        _globalFabY.value = y
+    }
+
+    /** 从任意页面打开一个不带书籍上下文的全局对话。 */
+    fun openGlobal() {
+        _request.value = ChatRequest(
+            bookUrl = GLOBAL_BOOK_URL,
+            bookName = "",
+            chapterTitle = "",
+            skillId = null,
+            skillName = null,
+            initialDraft = "",
+        )
+        _minimized.value = false
+    }
+
+    val isGlobalRequest: Boolean
+        get() = _request.value?.bookUrl == GLOBAL_BOOK_URL
+
+    const val GLOBAL_BOOK_URL = "__global__"
+
     /** 最小化气泡的位置（dp），跨页面保留。 */
     private val _bubbleX = MutableStateFlow(0f)
     val bubbleX = _bubbleX.asStateFlow()
@@ -94,7 +131,15 @@ object AiFloatingChatController {
 fun AiFloatingChatHost() {
     val request by AiFloatingChatController.request.collectAsStateWithLifecycle()
     val minimized by AiFloatingChatController.minimized.collectAsStateWithLifecycle()
-    val req = request ?: return
+    val globalFabVisible by AiFloatingChatController.globalFabVisible.collectAsStateWithLifecycle()
+    val req = request
+    if (req == null) {
+        // 无对话时：常驻全局 AI 入口，任意页面可点开对话。
+        if (globalFabVisible) {
+            GlobalAiFab(onClick = { AiFloatingChatController.openGlobal() })
+        }
+        return
+    }
     if (minimized) {
         AiFloatingChatBubble(
             onRestore = { AiFloatingChatController.restore() },
@@ -186,6 +231,80 @@ private fun AiFloatingChatBubble(
                 imageVector = Icons.Default.AutoAwesome,
                 contentDescription = stringResource(R.string.ai_chat),
                 tint = bubbleContentColor,
+            )
+        }
+    }
+}
+
+/**
+ * 常驻全局 AI 入口悬浮球：无对话时显示，任意页面点击即可打开全局对话。
+ * 可拖动、位置跨页面保留；长按隐藏（可通过设置重新开启）。
+ */
+@Composable
+private fun GlobalAiFab(onClick: () -> Unit) {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenW = configuration.screenWidthDp.toFloat()
+    val screenH = configuration.screenHeightDp.toFloat()
+    val size = 52f
+    var offsetX by remember { mutableFloatStateOf(AiFloatingChatController.globalFabX.value) }
+    var offsetY by remember { mutableFloatStateOf(AiFloatingChatController.globalFabY.value) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (offsetX == 0f && offsetY == 0f) {
+            offsetX = (screenW - size - 16f).coerceAtLeast(0f)
+            offsetY = (screenH - size - 160f).coerceAtLeast(0f)
+        }
+    }
+    LaunchedEffect(screenW, screenH) {
+        offsetX = offsetX.coerceIn(0f, (screenW - size).coerceAtLeast(0f))
+        offsetY = offsetY.coerceIn(0f, (screenH - size).coerceAtLeast(0f))
+    }
+    val shownX by animateFloatAsState(
+        targetValue = offsetX,
+        animationSpec = if (dragging) snap() else tween(200, easing = FastOutSlowInEasing),
+        label = "globalAiFabX",
+    )
+    val shownY by animateFloatAsState(
+        targetValue = offsetY,
+        animationSpec = if (dragging) snap() else tween(200, easing = FastOutSlowInEasing),
+        label = "globalAiFabY",
+    )
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = LegadoTheme.colorScheme.primaryContainer,
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .offset(x = shownX.dp, y = shownY.dp)
+            .size(size.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        dragging = false
+                        AiFloatingChatController.setGlobalFabPosition(offsetX, offsetY)
+                    },
+                    onDragCancel = { dragging = false },
+                ) { change, amount ->
+                    change.consume()
+                    offsetX = (offsetX + amount.x / density.density)
+                        .coerceIn(0f, (screenW - size).coerceAtLeast(0f))
+                    offsetY = (offsetY + amount.y / density.density)
+                        .coerceIn(0f, (screenH - size).coerceAtLeast(0f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { AiFloatingChatController.setGlobalFabVisible(false) },
+                )
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = stringResource(R.string.ai_chat),
+                tint = LegadoTheme.colorScheme.onPrimaryContainer,
             )
         }
     }
