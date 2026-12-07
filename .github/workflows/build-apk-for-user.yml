@@ -45,18 +45,13 @@ jobs:
       - name: Prepare pinned UI forks
         uses: ./.github/actions/prepare-ui-forks
 
-      # release 默认没有签名配置，这里生成一个临时 debug keystore 供 release 复用，保证能直接安装
-      - name: Generate debug keystore for release signing
+      # 使用仓库内固定的 keystore 签名：每次构建签名指纹一致，覆盖安装不会因签名变化而失败
+      - name: Restore fixed keystore for release signing
         run: |
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/mod.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore "$HOME/.android/mod.keystore" \
-              -storepass modpass123 -keypass modpass123 \
-              -alias modkey -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Legado MOD,O=Custom,C=CN"
-          fi
+          base64 -d .github/mod.keystore.b64 > "$HOME/.android/mod.keystore"
           ls -l "$HOME/.android/mod.keystore"
+          keytool -list -v -keystore "$HOME/.android/mod.keystore" -storepass modpass123 2>/dev/null | grep -i "SHA256:" | head -1
 
       # 定制版改了 applicationId，需同步 google-services.json 的 package_name，否则 Firebase 插件报错
       - name: Patch google-services.json for custom package name
