@@ -24,7 +24,7 @@ import io.legado.app.domain.usecase.AiChatAppScope
 import io.legado.app.domain.usecase.AiChatGenerationUseCase
 import io.legado.app.domain.usecase.PendingToolRun
 import io.legado.app.domain.usecase.ToolTraceBuilder
-import io.legado.app.service.AiChatGenerationService
+import io.legado.app.help.ai.AiTaskKeepAlive
 import io.legado.app.utils.GSON
 import org.koin.core.context.GlobalContext
 import kotlinx.collections.immutable.persistentListOf
@@ -70,40 +70,36 @@ class AiChatViewModel(
      * generation coroutine finishes.
      */
     private fun launchGeneration(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit): Job {
-        startGenerationService()
+        startKeepAlive()
         return appScopeProvider.scope.launch {
             try {
                 block()
             } finally {
-                finishGeneration()
+                finishKeepAlive()
             }
         }
     }
 
-    private fun startGenerationService() {
-        synchronized(this) { activeGenerations++ }
-        runCatching {
-            val context = GlobalContext.get().get<Context>()
-            val title = _uiState.value.readingContext?.bookName
-                ?.takeIf { it.isNotBlank() }
-                ?: context.getString(io.legado.app.R.string.ai_chat)
-            AiChatGenerationService.start(context, title)
-        }
+    /** 注册保活任务：前台服务 + 通知栏实时进度，最小化/切App/锁屏都不中断。 */
+    private fun startKeepAlive() {
+        val context = runCatching { GlobalContext.get().get<Context>() }.getOrNull() ?: return
+        val bookName = _uiState.value.readingContext?.bookName?.takeIf { it.isNotBlank() }
+        val title = bookName?.let { context.getString(io.legado.app.R.string.ai_task_book_title, it) }
+            ?: context.getString(io.legado.app.R.string.ai_task_chat_title)
+        keepAliveTaskId = AiTaskKeepAlive.retain(title = title, kind = AiTaskKeepAlive.KIND_CHAT)
     }
 
-    private fun finishGeneration() {
-        val remaining = synchronized(this) {
-            activeGenerations--
-            activeGenerations.coerceAtLeast(0)
-        }
-        if (remaining == 0) {
-            runCatching {
-                AiChatGenerationService.stop(GlobalContext.get().get<Context>())
-            }
-        }
+    private fun finishKeepAlive() {
+        AiTaskKeepAlive.release(keepAliveTaskId)
+        keepAliveTaskId = null
     }
 
-    private var activeGenerations = 0
+    /** 把流式内容写入通知栏，供最小化/后台时查看进度。 */
+    fun updateKeepAliveProgress(text: String) {
+        AiTaskKeepAlive.update(keepAliveTaskId, content = text)
+    }
+
+    private var keepAliveTaskId: String? = null
 
     private val _uiState = MutableStateFlow(AiChatUiState())
     val uiState = _uiState.asStateFlow()
@@ -993,6 +989,7 @@ class AiChatViewModel(
                     }
                 }
                 fullText.append(delta)
+                updateKeepAliveProgress(fullText.toString())
                 _uiState.update { state ->
                     state.streamingMessage?.let { msg ->
                         state.copy(

@@ -48,6 +48,8 @@ object AiFloatingChatController {
         val skillName: String? = null,
         /** 划词「AI」入口带进来的文字，预填到聊天输入框。 */
         val initialDraft: String = "",
+        /** 划词动作(翻译/生图/总结等)打开即自动发送的完整 prompt。 */
+        val initialPrompt: String = "",
     )
 
     private val _request = MutableStateFlow<ChatRequest?>(null)
@@ -166,6 +168,7 @@ fun AiFloatingChatHost() {
             skillId = req.skillId,
             skillName = req.skillName,
             initialDraft = req.initialDraft,
+            initialPrompt = req.initialPrompt,
             onMinimize = { AiFloatingChatController.minimize() },
             onDismiss = { AiFloatingChatController.close() },
         )

@@ -58,6 +58,7 @@ import io.legado.app.ui.ai.chat.AiChatOverflowMenu
 import io.legado.app.ui.ai.chat.AiChatViewModel
 import io.legado.app.ui.ai.chat.AiConversationMenuSheet
 import io.legado.app.ui.ai.chat.AiGeneratedMessageContent
+import io.legado.app.ui.ai.chat.AiModelChip
 import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.ui.ai.chat.AiQuickActionsBar
 import io.legado.app.ui.ai.chat.AiToolboxSheet
@@ -95,6 +96,7 @@ fun AiBookChatWindow(
     skillId: String?,
     skillName: String?,
     initialDraft: String = "",
+    initialPrompt: String = "",
     onMinimize: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -167,6 +169,17 @@ fun AiBookChatWindow(
             )
         )
     }
+    // 划词动作(翻译/生图/总结)带进来的 prompt：打开即自动发送一次。
+    // 用 key 记录已处理的 prompt，避免重组/切会话时重复发送。
+    var lastSentPrompt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialPrompt) {
+        if (initialPrompt.isNotBlank() && lastSentPrompt != initialPrompt) {
+            lastSentPrompt = initialPrompt
+            // 稍等会话上下文 effect 先执行，再发送。
+            delay(120)
+            viewModel.onIntent(AiChatIntent.SendMessage(initialPrompt))
+        }
+    }
 
     var menuSheetShown by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -222,12 +235,12 @@ fun AiBookChatWindow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    AppText(
-                        text = bookName,
-                        style = LegadoTheme.typography.labelSmall,
-                        color = LegadoTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    // 顶栏模型 chip：显示当前实际选中模型，点击直接切换（参照阅读Archive）。
+                    AiModelChip(
+                        models = state.availableModels,
+                        currentModelId = state.currentModelId,
+                        enabled = !state.isSending,
+                        onSelectModel = { viewModel.onIntent(AiChatIntent.SelectModel(it)) },
                     )
                 }
                 MediumTonalButton(
@@ -444,6 +457,7 @@ fun AiBookChatWindow(
             artifacts = state.workspaceArtifacts,
             workspaceFiles = state.workspaceFiles,
             onExport = { viewModel.onIntent(AiChatIntent.ExportWorkspace) },
+            onSaveCurrent = { viewModel.onIntent(AiChatIntent.SaveConversationToWorkspace) },
             onDismiss = { viewModel.onIntent(AiChatIntent.CloseWorkspace) },
         )
     }

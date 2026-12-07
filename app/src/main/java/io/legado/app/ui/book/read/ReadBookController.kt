@@ -2232,6 +2232,33 @@ class ReadBookController(
                 return true
             }
 
+            R.id.menu_ai_translate, R.id.menu_ai_explain, R.id.menu_ai_image -> {
+                // 划词 AI 动作：带选中文字生成预设 prompt，打开对话窗即自动发送。
+                val book = ReadBook.book
+                val picked = selectedText.trim()
+                if (book == null || picked.isBlank()) {
+                    activity.toastOnUi(R.string.ai_text_clean_selection_error)
+                    return true
+                }
+                val promptRes = when (itemId) {
+                    R.id.menu_ai_translate -> R.string.ai_sel_translate_prompt
+                    R.id.menu_ai_explain -> R.string.ai_sel_explain_prompt
+                    else -> R.string.ai_sel_image_prompt
+                }
+                val prompt = activity.getString(promptRes, picked)
+                AiFloatingChatController.open(
+                    AiFloatingChatController.ChatRequest(
+                        bookUrl = book.bookUrl,
+                        bookName = book.name.orEmpty(),
+                        chapterTitle = ReadBook.readerChapterInputWindow.current?.displayTitle.orEmpty(),
+                        skillId = null,
+                        skillName = null,
+                        initialPrompt = prompt,
+                    )
+                )
+                return true
+            }
+
             R.id.menu_search_content -> {
                 viewModel.onIntent(ReadBookIntent.TextActionSearchContent(selectedText))
                 return true
@@ -2306,6 +2333,9 @@ class ReadBookController(
             items.add(ActionMenuItem(R.id.menu_ai_clean, activity.getString(R.string.ai_text_clean)))
             items.add(ActionMenuItem(R.id.menu_ai_rewrite, activity.getString(R.string.ai_text_rewrite)))
             items.add(ActionMenuItem(R.id.menu_ai_chat, activity.getString(R.string.ai_chat_menu_item)))
+            items.add(ActionMenuItem(R.id.menu_ai_translate, activity.getString(R.string.ai_sel_translate)))
+            items.add(ActionMenuItem(R.id.menu_ai_explain, activity.getString(R.string.ai_sel_explain)))
+            items.add(ActionMenuItem(R.id.menu_ai_image, activity.getString(R.string.ai_sel_image)))
             items.add(
                 ActionMenuItem(
                     R.id.menu_extend_selection,

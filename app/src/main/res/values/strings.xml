@@ -4182,4 +4182,43 @@
     <string name="ai_quick_action_web_hint">Enter what to search, e.g. an author\'s biography</string>
     <string name="ai_quick_action_image_hint">Describe the image, e.g. an ancient town on a rainy night</string>
     <string name="ai_toolbox_open">Open AI toolbox</string>
+    <string name="ai_task_channel_name">AI Background Tasks</string>
+    <string name="ai_task_book_title">AI chatting about %1$s</string>
+    <string name="ai_task_chat_title">AI generating reply</string>
+    <string name="ai_task_running_multi">AI tasks · %1$d running</string>
+    <string name="ai_keepalive_hint">AI keeps generating in the background when minimized. Tap the notification for progress.</string>
+    <string name="ai_sel_translate">Translate/Polish</string>
+    <string name="ai_sel_image">AI Image</string>
+    <string name="ai_sel_explain">Summarize/Explain</string>
+    <string name="ai_sel_translate_prompt">Translate the following text into fluent Chinese, keeping the meaning and style, polishing where needed. Text: %1$s</string>
+    <string name="ai_sel_explain_prompt">Summarize the key points of the following text and explain difficult parts and proper nouns. Text: %1$s</string>
+    <string name="ai_sel_image_prompt">Generate an illustration matching the scene and mood described in this novel passage, including details, clothing and lighting. Text: %1$s</string>
+    <string name="ai_worldbook_title">World Book (Lorebook)</string>
+    <string name="ai_worldbook_desc">World book injects your settings, characters and terms into AI chats by keyword, so AI remembers your book background.</string>
+    <string name="ai_worldbook_empty">No world book yet. Create one below to build character and setting profiles for your book.</string>
+    <string name="ai_worldbook_untitled">Untitled</string>
+    <string name="ai_worldbook_meta">%1$s · %2$d entries</string>
+    <string name="ai_worldbook_scope_global">Global</string>
+    <string name="ai_worldbook_scope_book">This book only</string>
+    <string name="ai_worldbook_scope_hint">Switch on = only active for the bound book; off = active for all chats.</string>
+    <string name="ai_worldbook_new">New world book</string>
+    <string name="ai_worldbook_save">Save</string>
+    <string name="ai_worldbook_name">Name</string>
+    <string name="ai_worldbook_desc_label">Description</string>
+    <string name="ai_worldbook_entries">Entries</string>
+    <string name="ai_worldbook_entry_new">Add entry</string>
+    <string name="ai_worldbook_entry_title">Entry title</string>
+    <string name="ai_worldbook_entry_content">Setting content</string>
+    <string name="ai_worldbook_entry_keywords">Trigger keywords</string>
+    <string name="ai_worldbook_entry_keywords_hint">Comma separated; inject this entry when any keyword appears.</string>
+    <string name="ai_worldbook_entry_constant">Always inject (ignore keywords)</string>
+    <string name="ai_worldbook_entry_enabled">Enable this entry</string>
+    <string name="ai_model_empty_hint">No AI model available. Go to Settings - AI to add and enable a model.</string>
+    <string name="ai_image_provider_entry">Image provider settings</string>
+    <string name="ai_image_provider_entry_desc">Configure the AI image model used by image tools and selection-to-image</string>
+    <string name="ai_image_provider_guide">How to set up: go to Settings - AI - Add provider, set Service Type to image, then fill in the API URL and key. Supports OpenAI Images, Gemini, Doubao Seedream, DashScope, xAI, SiliconFlow and more.
+
+Once enabled, selection-to-image and the image tool will use this provider.</string>
+    <string name="ai_workspace_desc">Workspace stores AI outputs and chat records: summaries, settings, generated images and manually saved chats. Exportable as backup.</string>
+    <string name="ai_workspace_save_current">Save current chat to workspace</string>
 </resources>

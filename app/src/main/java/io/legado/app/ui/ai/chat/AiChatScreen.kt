@@ -579,14 +579,12 @@ fun AiChatScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val subtitle = state.readingContext?.bookName?.takeIf { it.isNotBlank() }
-                                ?: assistantLabel.ifBlank { modelName }
-                            AppText(
-                                text = subtitle,
-                                style = LegadoTheme.typography.labelSmall,
-                                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            // 顶栏模型 chip：显示当前实际选中模型，点击直接切换（参照阅读Archive）。
+                            AiModelChip(
+                                models = state.availableModels,
+                                currentModelId = state.currentModelId,
+                                enabled = !state.isSending,
+                                onSelectModel = { onIntent(AiChatIntent.SelectModel(it)) },
                             )
                         }
                         // 右上角：工具箱（可见的工具开关）+ 溢出菜单。
@@ -618,6 +616,7 @@ fun AiChatScreen(
             artifacts = state.workspaceArtifacts,
             workspaceFiles = state.workspaceFiles,
             onExport = { onIntent(AiChatIntent.ExportWorkspace) },
+            onSaveCurrent = { onIntent(AiChatIntent.SaveConversationToWorkspace) },
             onDismiss = { onIntent(AiChatIntent.CloseWorkspace) }
         )
     }
@@ -676,6 +675,7 @@ internal fun AiWorkspaceSheet(
     artifacts: ImmutableList<AiArtifact>,
     workspaceFiles: ImmutableList<String> = persistentListOf(),
     onExport: () -> Unit = {},
+    onSaveCurrent: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var expandedId by remember { mutableStateOf<String?>(null) }
@@ -696,6 +696,16 @@ internal fun AiWorkspaceSheet(
                     text = stringResource(R.string.ai_workspace_export),
                 )
             }
+            AppText(
+                text = stringResource(R.string.ai_workspace_desc),
+                style = LegadoTheme.typography.bodySmall,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+            MediumTonalButton(
+                onClick = onSaveCurrent,
+                text = stringResource(R.string.ai_workspace_save_current),
+            )
             Spacer(Modifier.height(8.dp))
             if (artifacts.isEmpty() && workspaceFiles.isEmpty()) {
                 AppText(

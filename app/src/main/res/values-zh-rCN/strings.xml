@@ -4182,4 +4182,43 @@
     <string name="ai_quick_action_web_hint">输入要搜索的内容，例如：某作者生平</string>
     <string name="ai_quick_action_image_hint">输入画面描述，例如：雨夜的古风小镇</string>
     <string name="ai_toolbox_open">打开 AI 工具箱</string>
+    <string name="ai_task_channel_name">AI 后台任务</string>
+    <string name="ai_task_book_title">《%1$s》AI 对话中</string>
+    <string name="ai_task_chat_title">AI 对话生成中</string>
+    <string name="ai_task_running_multi">AI 任务 · %1$d 个进行中</string>
+    <string name="ai_keepalive_hint">最小化后 AI 仍在后台生成，点通知可查看进度</string>
+    <string name="ai_sel_translate">翻译/润色</string>
+    <string name="ai_sel_image">AI生图</string>
+    <string name="ai_sel_explain">总结/解释</string>
+    <string name="ai_sel_translate_prompt">把下面这段文字翻译成通顺的中文，保持原意与文风，必要时润色。原文：%1$s</string>
+    <string name="ai_sel_explain_prompt">请总结下面这段文字的要点，并解释其中的难懂之处和专有名词。原文：%1$s</string>
+    <string name="ai_sel_image_prompt">根据下面这段小说的文字描述，生成一张贴合场景与氛围的插画，画面细节、人物着装与光线都要符合描述。原文：%1$s</string>
+    <string name="ai_worldbook_title">世界书（设定记忆）</string>
+    <string name="ai_worldbook_desc">世界书会在对话时按关键词把设定、人物、术语自动注入 AI，让它记住你的书的背景。</string>
+    <string name="ai_worldbook_empty">还没有世界书。点下方新建，为你的书建立人物/设定档案。</string>
+    <string name="ai_worldbook_untitled">未命名</string>
+    <string name="ai_worldbook_meta">%1$s · %2$d 条设定</string>
+    <string name="ai_worldbook_scope_global">全局</string>
+    <string name="ai_worldbook_scope_book">仅本书</string>
+    <string name="ai_worldbook_scope_hint">开关打开=仅绑定当前书生效；关闭=对所有对话生效。</string>
+    <string name="ai_worldbook_new">新建世界书</string>
+    <string name="ai_worldbook_save">保存</string>
+    <string name="ai_worldbook_name">名称</string>
+    <string name="ai_worldbook_desc_label">说明</string>
+    <string name="ai_worldbook_entries">设定条目</string>
+    <string name="ai_worldbook_entry_new">添加设定条目</string>
+    <string name="ai_worldbook_entry_title">条目标题</string>
+    <string name="ai_worldbook_entry_content">设定内容</string>
+    <string name="ai_worldbook_entry_keywords">触发关键词</string>
+    <string name="ai_worldbook_entry_keywords_hint">用英文逗号分隔；对话中出现任一关键词就注入此条。</string>
+    <string name="ai_worldbook_entry_constant">常驻注入（无视关键词）</string>
+    <string name="ai_worldbook_entry_enabled">启用此条</string>
+    <string name="ai_model_empty_hint">还没有可用的 AI 模型。请到「设置 → AI」添加模型并开启。</string>
+    <string name="ai_image_provider_entry">生图供应商设置</string>
+    <string name="ai_image_provider_entry_desc">配置 AI 生图模型（生图工具、划词生图都用它）</string>
+    <string name="ai_image_provider_guide">配置方法：进入 设置 → AI 配置 → 添加供应商，把「服务类型」选为 image，然后填入 API 地址与密钥。支持 OpenAI Images、Gemini、豆包 Seedream、DashScope、xAI、SiliconFlow 等。
+
+配置并启用后，划词「AI生图」和对话框里的生图工具就会用这个供应商生成图片。</string>
+    <string name="ai_workspace_desc">工作区保存 AI 产物与对话记录：总结、设定、生成的图片、手动保存的对话都在这里，可导出备份。</string>
+    <string name="ai_workspace_save_current">保存当前对话到工作区</string>
 </resources>
