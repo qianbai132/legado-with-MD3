@@ -198,7 +198,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_web),
                 icon = Icons.Default.Search,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) {
                 inputText = ""
                 pendingInput = QuickInputKind.Web
@@ -207,7 +207,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_image),
                 icon = Icons.Default.Image,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) {
                 inputText = ""
                 pendingInput = QuickInputKind.Image
@@ -216,7 +216,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_summary),
                 icon = Icons.Default.AutoStories,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) {
                 onSendPrompt(summaryPrompt)
             }
@@ -224,7 +224,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_workspace),
                 icon = Icons.Default.FolderOpen,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) { onOpenWorkspace() }
         }
         Spacer(Modifier.height(8.dp))
@@ -237,7 +237,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_translate),
                 icon = Icons.Default.Translate,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) {
                 inputText = ""
                 pendingInput = QuickInputKind.Translate
@@ -246,7 +246,7 @@ fun AiQuickActionsBar(
                 label = stringResource(R.string.ai_quick_action_continue),
                 icon = Icons.Default.EditNote,
                 enabled = enabled,
-                weight = 1f,
+                modifier = Modifier.weight(1f),
             ) {
                 inputText = ""
                 pendingInput = QuickInputKind.Continue
@@ -324,11 +324,11 @@ private fun QuickChip(
     label: String,
     icon: ImageVector,
     enabled: Boolean,
-    weight: Float = 1f,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     NormalCard(
-        modifier = Modifier.weight(weight),
+        modifier = modifier,
         onClick = if (enabled) onClick else null,
     ) {
         Row(
