@@ -2482,6 +2482,12 @@
     <string name="ai_no_provider_configured">Create a provider first</string>
     <string name="ai_no_models_imported">No models imported</string>
     <string name="ai_select_model">Select Model</string>
+    <string name="ai_default_image_model">Default Image Model</string>
+    <string name="ai_default_image_model_desc">Model used when a text model generates images; falls back to the first one if unset</string>
+    <string name="ai_default_image_model_saved">Default image model saved</string>
+    <string name="ai_select_image_model">Select Image Model</string>
+    <string name="ai_clear_default_image_model">Clear default image model</string>
+    <string name="ai_no_image_model_configured">No image model available. Add one in a provider (service type image) first.</string>
     <string name="ai_switch_model">Switch Model</string>
     <string name="ai_collapse">Collapse</string>
     <string name="ai_book_source_workshop">Book Source Workshop</string>

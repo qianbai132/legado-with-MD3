@@ -24,6 +24,7 @@ import io.legado.app.ui.ai.chat.AiChatMessageUi
 import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.help.ai.AiWorldBookManager
 import io.legado.app.help.ai.AiMemoryExtended
+import io.legado.app.help.config.AiImageModelSettings
 import io.legado.app.utils.GSON
 
 /**
@@ -243,14 +244,21 @@ class AiChatGenerationUseCase(
                 AiCapability.IMAGE_GENERATION in caps || AiCapability.IMAGE_EDITING in caps
         }
         if (imageModels.isEmpty()) return ""
+        val defaultId = AiImageModelSettings.defaultImageModelId()
         val lines = imageModels.joinToString("\n") { model ->
             val label = model.displayName.ifBlank { model.modelId }
-            "- \"$label\" -> modelId = \"${model.id}\""
+            val tag = if (model.id == defaultId) " [DEFAULT - use this one]" else ""
+            "- \"$label\" -> modelId = \"${model.id}\"$tag"
+        }
+        val defaultHint = if (defaultId != null && imageModels.any { it.id == defaultId }) {
+            "The model marked [DEFAULT] is the user's chosen image model. Prefer it whenever the user does not name a specific model."
+        } else {
+            "No default image model is set yet; the tool will use the first configured one if modelId is omitted."
         }
         return """
 
 ## Image Generation Models
-The user has configured these image-generation models. When the user asks to generate, draw, or create an image, call the `generate_image` tool with a detailed `prompt` and pass the exact `modelId` from this list. If the user names a model, pick the matching one; otherwise use the first. Never invent a modelId.
+The user has configured these image-generation models. When the user asks to generate, draw, or create an image, call the `generate_image` tool with a detailed `prompt` and pass the exact `modelId` from this list. If the user names a model, pick the matching one. $defaultHint Never invent a modelId. It is also fine to omit modelId to use the default.
 $lines""".trimIndent().let { "\n\n$it" }
     }
 

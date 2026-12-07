@@ -7,6 +7,7 @@ import io.legado.app.data.entities.AiSkillProfile
 import io.legado.app.data.entities.AiTaskPreset
 import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.model.AiAvailableModel
+import io.legado.app.domain.model.AiCapability
 import io.legado.app.domain.model.AiGenerationParams
 import io.legado.app.domain.model.AiModelDraft
 import io.legado.app.domain.model.AiModelConfig
@@ -438,6 +439,12 @@ class AiProfileRepository(
     }
 
     private fun AiModelProfile.toConfig(provider: AiProviderProfile): AiModelConfig {
+        // 服务类型选了生图协议(image)的模型，即便没手动勾「图像生成」能力，也按生图模型对待。
+        // 否则 imageWireRequest 的 capability 检查会把它判成"无生图能力"而失败。
+        val effectiveCapabilities = AiImageModels.capabilities(modelId, capabilities).toMutableSet()
+        if (provider.protocol in AiProtocol.imageProtocols) {
+            effectiveCapabilities.add(AiCapability.IMAGE_GENERATION)
+        }
         return AiModelConfig(
             id = id,
             provider = AiProviderConfig(
@@ -458,7 +465,7 @@ class AiProfileRepository(
             modelId = modelId,
             contextWindow = contextWindow,
             maxOutputTokens = maxOutputTokens,
-            capabilities = AiImageModels.capabilities(modelId, capabilities),
+            capabilities = effectiveCapabilities,
             defaultParams = parseParams(defaultParamsJson)
         )
     }

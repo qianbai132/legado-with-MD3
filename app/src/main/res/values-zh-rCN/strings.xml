@@ -2538,6 +2538,12 @@
     <string name="ai_no_provider_configured">请先新建供应商</string>
     <string name="ai_no_models_imported">未导入模型</string>
     <string name="ai_select_model">选择模型</string>
+    <string name="ai_default_image_model">默认生图模型</string>
+    <string name="ai_default_image_model_desc">文字模型调用生图时使用的模型，未选择时自动取第一个</string>
+    <string name="ai_default_image_model_saved">默认生图模型已保存</string>
+    <string name="ai_select_image_model">选择生图模型</string>
+    <string name="ai_clear_default_image_model">清除默认生图模型</string>
+    <string name="ai_no_image_model_configured">没有可用的生图模型，请先在供应商里添加（服务类型选 image）</string>
     <string name="ai_switch_model">切换模型</string>
     <string name="ai_collapse">收起</string>
     <string name="ai_book_source_workshop">书源工坊</string>

@@ -36,6 +36,7 @@ import io.legado.app.domain.model.AiWorldBookEntry
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.config.AiToolGroupSettings
+import io.legado.app.help.config.AiImageModelSettings
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.Debug
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -1080,24 +1081,26 @@ class AiToolRepository(
     private suspend fun generateImage(args: JsonObject): String {
         val prompt = args.string("prompt")?.trim().orEmpty()
         if (prompt.isBlank()) return """{"error":"prompt is required: describe the image to generate."}"""
+        // 选模型优先级：显式 modelId（模型可能编造，取不到则回退）> 全局默认生图模型 > 第一个生图模型。
         val modelId = args.string("modelId")?.trim()?.takeIf { it.isNotBlank() }
-        // 选模型：显式指定优先；否则从配置里找带图像生成能力的模型。
-        val modelConfig = if (modelId != null) {
-            aiProfileGateway.getModelConfig(modelId)
-        } else {
-            val imageProtocols = setOf(
-                "openai_images", "gemini_images", "gemini_images_legacy",
-                "seedream_images", "dashscope_images", "xai_images", "siliconflow_images"
-            )
-            aiProfileGateway.observeModels().first()
-                .firstOrNull { m ->
-                    m.enabled && (
-                        m.capabilities.contains(AiCapability.IMAGE_GENERATION, ignoreCase = true) ||
-                            runCatching { aiProfileGateway.getProvider(m.providerId)?.protocol }
-                                .getOrNull() in imageProtocols
-                        )
-                }?.let { aiProfileGateway.getModelConfig(it.id) }
-        } ?: return """{"error":"No image-generation model configured. Set one up in AI settings or pass modelId."}"""
+        val fromExplicit = modelId?.let { aiProfileGateway.getModelConfig(it) }
+        val defaultId = AiImageModelSettings.defaultImageModelId()
+        val fromDefault = defaultId?.let { aiProfileGateway.getModelConfig(it) }
+        // 兜底：找第一个启用的生图模型（协议是生图协议即可，能力检查已由 toConfig 补齐）。
+        val imageProtocols = setOf(
+            "openai_images", "gemini_images", "gemini_images_legacy",
+            "seedream_images", "dashscope_images", "xai_images", "siliconflow_images"
+        )
+        val fromFirst = aiProfileGateway.observeModels().first()
+            .firstOrNull { m ->
+                m.enabled && (
+                    m.capabilities.contains(AiCapability.IMAGE_GENERATION, ignoreCase = true) ||
+                        runCatching { aiProfileGateway.getProvider(m.providerId)?.protocol }
+                            .getOrNull() in imageProtocols
+                    )
+            }?.let { aiProfileGateway.getModelConfig(it.id) }
+        val modelConfig = fromExplicit ?: fromDefault ?: fromFirst
+            ?: return """{"error":"No image-generation model configured. Set one up in AI settings (default image model) or pass modelId."}"""
 
         val result = runCatching {
             aiImageGateway.generate(AiImageRequest(model = modelConfig, prompt = prompt))

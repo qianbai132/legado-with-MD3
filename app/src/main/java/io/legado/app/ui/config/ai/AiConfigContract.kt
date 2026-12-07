@@ -12,6 +12,9 @@ data class AiConfigUiState(
     val skills: ImmutableList<AiSkillListItemUi> = persistentListOf(),
     val currentModelProfileId: String? = null,
     val currentModelName: String = "",
+    /** 全局默认生图模型的 modelProfileId；generate_image 未传 modelId 时用它。 */
+    val defaultImageModelId: String? = null,
+    val defaultImageModelName: String = "",
     val providerCount: Int = 0,
     val modelCount: Int = 0,
     val presetCount: Int = 0,
@@ -75,6 +78,7 @@ data class AiSkillListItemUi(
 
 sealed interface AiConfigIntent {
     data class SetDefaultModel(val modelProfileId: String) : AiConfigIntent
+    data class SetDefaultImageModel(val modelProfileId: String?) : AiConfigIntent
     data class SaveSkill(val skill: AiSkillProfile) : AiConfigIntent
     data class DeleteSkill(val skillId: String) : AiConfigIntent
     data class SetSkillEnabled(val skillId: String, val enabled: Boolean) : AiConfigIntent

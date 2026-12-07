@@ -9,6 +9,7 @@ import io.legado.app.domain.model.AiImageModels
 import io.legado.app.domain.model.AiToolGroup
 import io.legado.app.domain.model.AiTaskType
 import io.legado.app.help.config.AiToolGroupSettings
+import io.legado.app.help.config.AiImageModelSettings
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,10 @@ class AiConfigViewModel(
                 val currentModelName = currentModelProfileId
                     ?.let { modelNameById[it] }
                     .orEmpty()
+                val defaultImageModelId = AiImageModelSettings.defaultImageModelId()
+                val defaultImageModelName = defaultImageModelId
+                    ?.let { modelNameById[it] }
+                    .orEmpty()
 
                 _uiState.update {
                     it.copy(
@@ -87,6 +92,8 @@ class AiConfigViewModel(
                         models = modelItems.toImmutableList(),
                         currentModelProfileId = currentModelProfileId,
                         currentModelName = currentModelName,
+                        defaultImageModelId = defaultImageModelId,
+                        defaultImageModelName = defaultImageModelName,
                         providerCount = providers.size,
                         modelCount = models.size,
                         presetCount = presets.size
@@ -123,6 +130,7 @@ class AiConfigViewModel(
     fun onIntent(intent: AiConfigIntent) {
         when (intent) {
             is AiConfigIntent.SetDefaultModel -> setDefaultModel(intent.modelProfileId)
+            is AiConfigIntent.SetDefaultImageModel -> setDefaultImageModel(intent.modelProfileId)
             is AiConfigIntent.SaveSkill -> saveSkill(intent.skill)
             is AiConfigIntent.DeleteSkill -> deleteSkill(intent.skillId)
             is AiConfigIntent.SetSkillEnabled -> setSkillEnabled(intent.skillId, intent.enabled)
@@ -203,5 +211,18 @@ class AiConfigViewModel(
                 _effects.tryEmit(AiConfigEffect.ShowMessage(error.message ?: "Failed to save default AI model"))
             }
         }
+    }
+
+    private fun setDefaultImageModel(modelProfileId: String?) {
+        AiImageModelSettings.setDefaultImageModelId(modelProfileId)
+        _uiState.update { state ->
+            state.copy(
+                defaultImageModelId = modelProfileId,
+                defaultImageModelName = modelProfileId
+                    ?.let { id -> state.models.firstOrNull { m -> m.modelProfileId == id }?.modelName }
+                    .orEmpty()
+            )
+        }
+        _effects.tryEmit(AiConfigEffect.ShowMessageRes(R.string.ai_default_image_model_saved))
     }
 }

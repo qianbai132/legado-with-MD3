@@ -99,6 +99,7 @@ fun AiConfigScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
     var showModelSheet by remember { mutableStateOf(false) }
+    var showImageModelSheet by remember { mutableStateOf(false) }
     var editingSkill by remember { mutableStateOf<AiSkillProfile?>(null) }
     var showQuickSkillPicker by remember { mutableStateOf(false) }
     var showWorkshop by remember { mutableStateOf(false) }
@@ -164,6 +165,21 @@ fun AiConfigScreen(
                                     onNavigateToProviderEdit(null)
                                 } else {
                                     showModelSheet = true
+                                }
+                            }
+                        )
+                    }
+                    SearchableSetting("ai.ai_default_image_model") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_default_image_model),
+                            description = state.defaultImageModelName.ifBlank {
+                                stringResource(R.string.ai_default_image_model_desc)
+                            },
+                            onClick = {
+                                if (state.models.none { !it.text && it.enabled }) {
+                                    onNavigateToProviderEdit(null)
+                                } else {
+                                    showImageModelSheet = true
                                 }
                             }
                         )
@@ -317,6 +333,49 @@ fun AiConfigScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    AppModalBottomSheet(
+        show = showImageModelSheet,
+        onDismissRequest = { showImageModelSheet = false },
+        title = stringResource(R.string.ai_select_image_model)
+    ) {
+        LazyColumn {
+            if (state.defaultImageModelId != null) {
+                item {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.ai_clear_default_image_model),
+                        onClick = {
+                            onIntent(AiConfigIntent.SetDefaultImageModel(null))
+                            showImageModelSheet = false
+                        }
+                    )
+                }
+            }
+            state.providers
+                .filter { it.models.any { model -> !model.text && model.enabled } }
+                .forEach { provider ->
+                    item {
+                        SplicedColumnGroup(title = provider.providerName) {
+                            provider.models.filter { !it.text && it.enabled }.forEach { model ->
+                                ClickableSettingItem(
+                                    title = model.modelName,
+                                    description = model.modelId,
+                                    trailingContent = if (model.modelProfileId == state.defaultImageModelId) {
+                                        { TextCard(text = stringResource(R.string.ai_current)) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        onIntent(AiConfigIntent.SetDefaultImageModel(model.modelProfileId))
+                                        showImageModelSheet = false
+                                    }
+                                )
                             }
                         }
                     }
