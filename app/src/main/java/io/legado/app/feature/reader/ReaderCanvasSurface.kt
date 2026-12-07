@@ -189,7 +189,7 @@ import kotlin.math.sin
 
 /** Compose Canvas reader surface. Gesture arbitration and transforms are independent of ReadView. */
 // 把手圆挂在行底部下方、顶端圆周与竖线末端相切；圆区域在拖动命中时视作竖线的延伸。
-private val SelectionHandleRadius = 7.dp
+private val SelectionHandleRadius = 9.dp
 private val SelectionHandleStrokeWidth = 2.dp
 private const val SelectionHandleFadeOutMillis = 90
 private const val SelectionHandleFadeInMillis = 140

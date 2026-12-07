@@ -1672,7 +1672,7 @@ class AiToolRepository(
             TOOL_WB_DELETE,
             TOOL_WB_UPSERT_ENTRY,
             TOOL_WB_DELETE_ENTRY,
-            TOOL_GENERATE_IMAGE,
+            // v49: generate_image 不再需要确认，划词/对话生图可直接执行（工具分组开关仍生效）。
             TOOL_SAVE_EXT_MEMORY,
         )
 

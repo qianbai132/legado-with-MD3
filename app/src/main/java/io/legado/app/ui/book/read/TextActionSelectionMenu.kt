@@ -677,8 +677,9 @@ internal class TextMenuPositionProvider(
         val marginHorizontal = (16 * density).toInt()
         val marginVertical = (12 * density).toInt()
         val textMargin = (4 * density).toInt()
-        // ReaderCanvasSurface 的选择柄圆心挂在行底下 7dp，直径再占 14dp。
-        val cursorHandleClearance = (14 * density).toInt()
+        // ReaderCanvasSurface 的选择柄圆心挂在行底下 9dp，直径再占 18dp。
+        // 菜单贴选区下沿展开时预留更大间距，避免盖住选择柄、减少误触导致的菜单闪跳。
+        val cursorHandleClearance = (18 * density).toInt()
         val bounds = availableBounds?.invoke() ?: IntRect(IntOffset.Zero, windowSize)
         val right = minOf(bounds.right, windowSize.width)
 

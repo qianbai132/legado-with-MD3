@@ -2333,9 +2333,11 @@ class ReadBookController(
             items.add(ActionMenuItem(R.id.menu_ai_clean, activity.getString(R.string.ai_text_clean)))
             items.add(ActionMenuItem(R.id.menu_ai_rewrite, activity.getString(R.string.ai_text_rewrite)))
             items.add(ActionMenuItem(R.id.menu_ai_chat, activity.getString(R.string.ai_chat_menu_item)))
-            items.add(ActionMenuItem(R.id.menu_ai_translate, activity.getString(R.string.ai_sel_translate)))
-            items.add(ActionMenuItem(R.id.menu_ai_explain, activity.getString(R.string.ai_sel_explain)))
-            items.add(ActionMenuItem(R.id.menu_ai_image, activity.getString(R.string.ai_sel_image)))
+            // v41 新增的划词 AI 项默认收进「更多」，避免一级菜单过宽、挤占正文。
+            // 用户可在「编辑菜单」里把它们调回一级。
+            items.add(ActionMenuItem(R.id.menu_ai_translate, activity.getString(R.string.ai_sel_translate), showState = 1))
+            items.add(ActionMenuItem(R.id.menu_ai_explain, activity.getString(R.string.ai_sel_explain), showState = 1))
+            items.add(ActionMenuItem(R.id.menu_ai_image, activity.getString(R.string.ai_sel_image), showState = 1))
             items.add(
                 ActionMenuItem(
                     R.id.menu_extend_selection,

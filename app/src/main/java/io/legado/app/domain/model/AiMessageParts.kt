@@ -51,6 +51,16 @@ sealed interface AiMessagePart {
         val intro: String? = null
     ) : AiMessagePart
 
+    /** v49: 生图工具生成的图片，直接在对话里渲染。 */
+    @Keep
+    @Serializable
+    @SerialName("generated_image")
+    data class GeneratedImage(
+        val path: String,
+        val prompt: String = "",
+        val modelName: String = ""
+    ) : AiMessagePart
+
     // ---- Legacy parts (deprecated, kept for backward-compatible deserialization) ----
 
     @Deprecated("Use Tool instead — tool call and result are now a single part")

@@ -1,6 +1,9 @@
 package io.legado.app.domain.usecase
 
 import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.first
+import io.legado.app.domain.model.AiCapability
+import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.gateway.AiChatGateway
 import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.gateway.AiStreamEvent
@@ -125,6 +128,7 @@ class AiChatGenerationUseCase(
             text.takeIf { it.isNotBlank() }?.let { add(AiMessagePart.Text(it)) }
             addAll(toolTrace.toParts())
             addAll(toolTrace.bookResults())
+            addAll(toolTrace.imageParts())
         }
     }
 
@@ -220,6 +224,36 @@ class AiChatGenerationUseCase(
         ) + toolResults
     }
 
+    /**
+     * v49：把已配置的生图模型清单注入系统提示，解决「文本模型不知道哪个是生图模型」的问题。
+     * 模型调用 generate_image 工具时，可从这里拿到确切的 modelId，不再盲目取第一个。
+     */
+    private suspend fun buildImageModelsBlock(): String {
+        val models = runCatching { aiProfileGateway.observeModels().first() }
+            .getOrElse { return "" }
+        if (models.isEmpty()) return ""
+        val providers = runCatching { aiProfileGateway.observeProviders().first() }
+            .getOrElse { return "" }
+            .associateBy { it.id }
+        val imageModels = models.filter { model ->
+            if (!model.enabled) return@filter false
+            val caps = model.capabilities.split(',').map { it.trim() }
+            val provider = providers[model.providerId]
+            provider?.protocol in AiProtocol.imageProtocols ||
+                AiCapability.IMAGE_GENERATION in caps || AiCapability.IMAGE_EDITING in caps
+        }
+        if (imageModels.isEmpty()) return ""
+        val lines = imageModels.joinToString("\n") { model ->
+            val label = model.displayName.ifBlank { model.modelId }
+            "- \"$label\" -> modelId = \"${model.id}\""
+        }
+        return """
+
+## Image Generation Models
+The user has configured these image-generation models. When the user asks to generate, draw, or create an image, call the `generate_image` tool with a detailed `prompt` and pass the exact `modelId` from this list. If the user names a model, pick the matching one; otherwise use the first. Never invent a modelId.
+$lines""".trimIndent().let { "\n\n$it" }
+    }
+
     private suspend fun buildSystemPrompt(
         conversationId: String? = null,
         readingContext: AiReadingContext? = null,
@@ -261,7 +295,7 @@ class AiChatGenerationUseCase(
                 append("### ").append(title).append("\n").append(body).append("\n\n")
             }
         }
-        val promptWithContext = base + contextBlock + worldBookBlock
+        val promptWithContext = base + contextBlock + worldBookBlock + buildImageModelsBlock()
         if (conversationId == null) return promptWithContext
 
         val memories = aiMemoryGateway.getForPrompt(conversationId)
@@ -352,6 +386,23 @@ class ToolTraceBuilder {
             )
         }
         return parts
+    }
+
+    /** v49: 从 generate_image 工具结果里提取生成的图片，供对话内直接渲染。 */
+    fun imageParts(): List<AiMessagePart.GeneratedImage> {
+        return calls.values.mapNotNull { call ->
+            if (call.name != "generate_image") return@mapNotNull null
+            val result = call.result ?: return@mapNotNull null
+            val root = runCatching { GSON.fromJson(result, JsonObject::class.java) }.getOrNull()
+                ?: return@mapNotNull null
+            if (!root.string("ok").equals("true", ignoreCase = true)) return@mapNotNull null
+            val path = root.string("imagePath")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AiMessagePart.GeneratedImage(
+                path = path,
+                prompt = root.string("prompt").orEmpty(),
+                modelName = root.string("model").orEmpty()
+            )
+        }
     }
 
     fun bookResults(): List<AiMessagePart.BookResult> {
