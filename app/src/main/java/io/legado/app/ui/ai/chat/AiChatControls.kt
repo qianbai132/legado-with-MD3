@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -514,6 +515,8 @@ fun AiChatOverflowMenu(
     onMaximize: (() -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    /** 工具箱入口：顶部工具箱按钮移除后从这里进入，功能保留。 */
+    onOpenToolbox: (() -> Unit)? = null,
     /** 当前是否已最大化：为 true 时最大化项显示「还原」。 */
     maximized: Boolean = false,
 ) {
@@ -523,6 +526,13 @@ fun AiChatOverflowMenu(
             leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
             onClick = { dismiss(); onNewChat() },
         )
+        if (onOpenToolbox != null) {
+            RoundDropdownMenuItem(
+                text = stringResource(R.string.ai_toolbox_open),
+                leadingIcon = { Icon(Icons.Default.Build, contentDescription = null) },
+                onClick = { dismiss(); onOpenToolbox() },
+            )
+        }
         if (onMaximize != null) {
             RoundDropdownMenuItem(
                 text = stringResource(if (maximized) R.string.ai_restore else R.string.ai_maximize),
