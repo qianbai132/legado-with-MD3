@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import java.util.Locale
  * 这里直接展示 agent 工具（write_file / read_file 等）使用的沙箱根目录
  * [AiWorkspaceFiles.exportDir]/ai_files，以及产物导出的 .md 文件，可点开查看文本。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
