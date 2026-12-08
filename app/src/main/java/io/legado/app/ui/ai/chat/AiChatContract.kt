@@ -132,7 +132,9 @@ sealed interface AiChatIntent {
         val skillId: String? = null,
         val skillName: String? = null,
         /** 带技能启动时，用这句作为首条消息；为空则用默认的技能提示语。 */
-        val initialDraft: String = ""
+        val initialDraft: String = "",
+        /** 打开请求唯一 id；最小化恢复复用同一 nonce，用于幂等避免打断生成。 */
+        val nonce: String = ""
     ) : AiChatIntent
     /** 把当前对话保存到工作区（作为当前书的产物）。 */
     data object SaveConversationToWorkspace : AiChatIntent
