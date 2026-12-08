@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -211,15 +210,10 @@ fun AiChatScreen(
     LaunchedEffect(Unit) {
         effects.collectLatest { effect ->
             when (effect) {
-                is AiChatEffect.ShowMessage -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = effect.message,
-                        actionLabel = snackbarActionLabel
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        errorDialogMessage = effect.message
-                    }
-                }
+                                is AiChatEffect.ShowMessage -> {
+                                    // 普通提示（如「已切换模型」）不提供「详情」按钮，避免误弹出错误详情框。
+                                    snackbarHostState.showSnackbar(message = effect.message)
+                                }
                 is AiChatEffect.ShowAiError -> {
                     val friendly = context.getString(aiErrorResId(effect.kind))
                     val result = snackbarHostState.showSnackbar(
@@ -561,31 +555,15 @@ fun AiChatScreen(
                             icon = Icons.Default.Menu,
                             contentDescription = stringResource(R.string.ai_chat_menu)
                         )
-                        // 标题区与悬浮窗一致：主标题 + 副标题，不再用胶囊形模型横栏。
-                        Column(
+                        // 标题区：仅保留会话标题。模型切换已移入 + 号菜单，工具箱入口移除（功能仍可从 + 号/工具开关进入）。
+                        AppText(
+                            text = conversationTitle,
+                            style = LegadoTheme.typography.titleSmallEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 8.dp)
-                        ) {
-                            AppText(
-                                text = conversationTitle,
-                                style = LegadoTheme.typography.titleSmallEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            // 顶栏模型 chip：显示当前实际选中模型，点击直接切换（参照阅读Archive）。
-                            AiModelChip(
-                                models = state.availableModels,
-                                currentModelId = state.currentModelId,
-                                enabled = !state.isSending,
-                                onSelectModel = { onIntent(AiChatIntent.SelectModel(it)) },
-                            )
-                        }
-                        // 右上角：工具箱（可见的工具开关）+ 溢出菜单。
-                        MediumTonalButton(
-                            onClick = { toolboxShown = true },
-                            icon = Icons.Default.Build,
-                            contentDescription = stringResource(R.string.ai_toolbox_open)
                         )
                         Box {
                             MediumTonalButton(
@@ -598,6 +576,7 @@ fun AiChatScreen(
                                 onDismiss = { overflowExpanded = false },
                                 onNewChat = { onIntent(AiChatIntent.NewConversation) },
                                 onClose = onBackClick,
+                                onOpenToolbox = { toolboxShown = true },
                             )
                         }
                     }
