@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,10 +100,11 @@ fun AiBookChatWindow(
     skillName: String?,
     initialDraft: String = "",
     initialPrompt: String = "",
+    nonce: String = "",
     onMinimize: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 移除 nonce：同一本书复用同一个 ViewModel（同一会话），打开悬浮窗不再每次新建。
+    // 同一本书复用同一个 ViewModel（同一会话），最小化/恢复不重建会话。
     val viewModel: AiChatViewModel = koinViewModel(key = "bookChat_${bookUrl.hashCode()}")
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -138,6 +142,26 @@ fun AiBookChatWindow(
         label = "miniChatY",
     )
 
+    // 键盘避让：悬浮窗是绝对 offset 定位，输入法弹出不会自动避让。
+    // 用小窗/大窗当前可用的 IME 高度（dp）动态调整位置/尺寸：
+    // - 小窗：整体往上移，保证输入框露在键盘上方；
+    // - 大窗：顶部不动，只缩短窗口高度（底部上抬）。
+    val imeHeightDp = with(density) {
+        WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() / density.density
+    }.coerceAtLeast(0f)
+    // 小窗整体上移，但不能顶出屏幕（保留 8dp 上边距）。
+    val effectiveY = if (!maximized) {
+        (shownY - imeHeightDp).coerceAtLeast(8f)
+    } else {
+        shownY
+    }
+    // 大窗顶部固定 offsetY=48f，底部随键盘上抬；小窗高度不变。
+    val effectiveWinH = if (maximized) {
+        (winH - imeHeightDp).coerceAtLeast(240f)
+    } else {
+        winH
+    }
+
     val context = LocalContext.current
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -166,19 +190,14 @@ fun AiBookChatWindow(
                 skillId = skillId,
                 skillName = skillName,
                 initialDraft = initialDraft,
+                nonce = nonce,
             )
         )
     }
     // 划词动作(翻译/生图/总结)带进来的 prompt：打开即自动发送一次。
-    // 用 key 记录已处理的 prompt，避免重组/切会话时重复发送。
-    var lastSentPrompt by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(initialPrompt) {
-        if (initialPrompt.isNotBlank() && lastSentPrompt != initialPrompt) {
-            lastSentPrompt = initialPrompt
-            // 稍等会话上下文 effect 先执行，再发送。
-            delay(120)
-            viewModel.onIntent(AiChatIntent.SendMessage(initialPrompt))
-        }
+    // 去重放在 ViewModel 并按 nonce 判定，最小化恢复/组合重建后不重复发送。
+    LaunchedEffect(initialPrompt, nonce) {
+        viewModel.sendInitialPromptOnce(initialPrompt, nonce)
     }
 
     var menuSheetShown by remember { mutableStateOf(false) }
@@ -191,9 +210,9 @@ fun AiBookChatWindow(
         shadowElevation = 12.dp,
         tonalElevation = 3.dp,
         modifier = Modifier
-            .offset(x = shownX.dp, y = shownY.dp)
+            .offset(x = shownX.dp, y = effectiveY.dp)
             .width(winW.dp)
-            .heightIn(min = 300.dp, max = winH.dp),
+            .heightIn(min = 240.dp, max = effectiveWinH.dp),
     ) {
         Column {
             // 顶栏：左折叠菜单 / 中间可拖动标题 / 右溢出菜单。
@@ -261,6 +280,7 @@ fun AiBookChatWindow(
                         onMaximize = { maximized = !maximized },
                         onMinimize = onMinimize,
                         onClose = onDismiss,
+                        maximized = maximized,
                     )
                 }
             }
@@ -359,14 +379,7 @@ fun AiBookChatWindow(
                 }
             }
 
-            // v40 可见功能：快捷指令按钮行（与主对话框一致）。
-            AiQuickActionsBar(
-                enabled = !state.isSending,
-                onSendPrompt = { viewModel.onIntent(AiChatIntent.SendMessage(it)) },
-                onOpenWorkspace = { viewModel.onIntent(AiChatIntent.ToggleWorkspace) },
-                onOpenToolbox = { toolboxShown = true },
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
+            // 快捷指令按钮行已按用户要求移除（功能可从顶栏工具箱、+号菜单、划词菜单进入）。
 
             // 输入栏：前置「添加」触发器（切换模型 + 思考模式 + 技能）。
             // 划词「AI」入口带进来的文字预填到输入框。
