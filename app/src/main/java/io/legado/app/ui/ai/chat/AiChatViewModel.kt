@@ -738,20 +738,20 @@ class AiChatViewModel(
                     wasCancelled = true
                     throw e
                 } catch (e: Exception) {
-                    failureMessage = "Stream interrupted: ${e.message ?: "unknown error"}"
+                    failureMessage = friendlyFailureText(e)
                     _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), e.message ?: failureMessage))
                 }
             } catch (e: CancellationException) {
                 wasCancelled = true
                 throw e
             } catch (e: Exception) {
-                failureMessage = e.message ?: "AI chat failed"
-                _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), failureMessage))
+                failureMessage = friendlyFailureText(e)
+                _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), e.message ?: failureMessage))
             } finally {
                 val assistantContent = when {
                     waitingForToolConfirmation -> null
                     fullText.isNotEmpty() -> fullText.toString()
-                    !wasCancelled && !failureMessage.isNullOrBlank() -> "请求失败：$failureMessage"
+                    !wasCancelled && !failureMessage.isNullOrBlank() -> failureMessage
                     else -> null
                 }
                 if (assistantContent != null) {
@@ -844,20 +844,20 @@ class AiChatViewModel(
                     wasCancelled = true
                     throw e
                 } catch (e: Exception) {
-                    failureMessage = "Stream interrupted: ${e.message ?: "unknown error"}"
+                    failureMessage = friendlyFailureText(e)
                     _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), e.message ?: failureMessage))
                 }
             } catch (e: CancellationException) {
                 wasCancelled = true
                 throw e
             } catch (e: Exception) {
-                failureMessage = e.message ?: "AI chat failed"
-                _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), failureMessage))
+                failureMessage = friendlyFailureText(e)
+                _effects.tryEmit(AiChatEffect.ShowAiError(e.aiErrorKind(), e.message ?: failureMessage))
             } finally {
                 val assistantContent = when {
                     waitingForToolConfirmation -> null
                     fullText.isNotEmpty() -> fullText.toString()
-                    !wasCancelled && !failureMessage.isNullOrBlank() -> "请求失败：$failureMessage"
+                    !wasCancelled && !failureMessage.isNullOrBlank() -> failureMessage
                     else -> null
                 }
                 if (conversationIdForMsg != null && assistantContent != null) {
@@ -1001,53 +1001,101 @@ class AiChatViewModel(
 
     // ---- Streaming helpers ----
 
+    /** 把底层异常转成友好中文文案；原始报文仍通过 ShowAiError.raw 保留供「详情」查看。 */
+    private fun friendlyFailureText(e: Exception): String {
+        val detail = e.message?.takeIf { it.isNotBlank() }
+        return when (e.aiErrorKind()) {
+            io.legado.app.domain.model.AiErrorKind.NETWORK ->
+                "网络连接中断，请检查网络后重试。$detail".trimEnd()
+            io.legado.app.domain.model.AiErrorKind.RATE_LIMIT ->
+                "请求过于频繁，请稍后再试。$detail".trimEnd()
+            io.legado.app.domain.model.AiErrorKind.AUTH ->
+                "模型认证失败，请检查 API Key。$detail".trimEnd()
+            io.legado.app.domain.model.AiErrorKind.SERVER ->
+                "模型服务暂时不可用，请稍后重试。$detail".trimEnd()
+            else -> "生成失败，请重试。$detail".trimEnd()
+        }
+    }
+
+    /**
+     * 流式收集。针对「长时间无响应被中间网络掐断」（Software caused connection abort /
+     * connection reset 等）增加自动重试：仅当本次连接**尚未吐出任何内容/推理/工具调用**时
+     * 才安全重试（有部分输出时重试会造成重复内容），最多重试 2 次、指数退避。
+     * 写书源这类多轮 tool 调用任务极易被 NAT 掐断空闲长连接，此机制能显著提高成功率。
+     */
     private suspend fun collectStream(
         request: io.legado.app.domain.model.AiGenerateRequest,
         fullText: StringBuilder,
         fullReasoning: StringBuilder,
         toolTrace: ToolTraceBuilder
     ) {
-        generationUseCase.collectStream(
-            request = request,
-            toolTrace = toolTrace,
-            onContent = { delta ->
-                // First content token: freeze thinking duration
-                if (fullText.isEmpty() && thinkingStartTime > 0) {
-                    val duration = ((System.currentTimeMillis() - thinkingStartTime) / 1000).toInt()
-                    _uiState.update { state ->
-                        state.streamingMessage?.let { msg ->
-                            state.copy(streamingMessage = msg.copy(thinkingDuration = duration))
-                        } ?: state
-                    }
+        val maxNetworkRetries = 2
+        var attempt = 0
+        while (true) {
+            val textBefore = fullText.length
+            val reasoningBefore = fullReasoning.length
+            val traceBefore = toolTrace.toString()
+            try {
+                generationUseCase.collectStream(
+                    request = request,
+                    toolTrace = toolTrace,
+                    onContent = { delta ->
+                        // First content token: freeze thinking duration
+                        if (fullText.isEmpty() && thinkingStartTime > 0) {
+                            val duration = ((System.currentTimeMillis() - thinkingStartTime) / 1000).toInt()
+                            _uiState.update { state ->
+                                state.streamingMessage?.let { msg ->
+                                    state.copy(streamingMessage = msg.copy(thinkingDuration = duration))
+                                } ?: state
+                            }
+                        }
+                        fullText.append(delta)
+                        updateKeepAliveProgress(fullText.toString())
+                        _uiState.update { state ->
+                            state.streamingMessage?.let { msg ->
+                                state.copy(
+                                    streamingMessage = msg.copy(content = fullText.toString())
+                                        .withDisplayParts()
+                                )
+                            } ?: state
+                        }
+                    },
+                    onReasoning = { delta ->
+                        // First reasoning token: record start time
+                        if (fullReasoning.isEmpty()) {
+                            thinkingStartTime = System.currentTimeMillis()
+                        }
+                        fullReasoning.append(delta)
+                        _uiState.update { state ->
+                            state.streamingMessage?.let { msg ->
+                                state.copy(
+                                    streamingMessage = msg.copy(reasoning = fullReasoning.toString())
+                                        .withDisplayParts()
+                                )
+                            } ?: state
+                        }
+                    },
+                    onToolTraceUpdate = { updateStreamingToolTrace(toolTrace) }
+                )
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val noOutputYet = fullText.length == textBefore &&
+                    fullReasoning.length == reasoningBefore &&
+                    toolTrace.toString() == traceBefore
+                val retryable = e.aiErrorKind() == io.legado.app.domain.model.AiErrorKind.NETWORK
+                if (noOutputYet && retryable && attempt < maxNetworkRetries) {
+                    attempt++
+                    _effects.tryEmit(
+                        AiChatEffect.ShowMessage("网络中断，正在自动重试（$attempt/$maxNetworkRetries）…")
+                    )
+                    delay(400L * attempt)
+                    continue
                 }
-                fullText.append(delta)
-                updateKeepAliveProgress(fullText.toString())
-                _uiState.update { state ->
-                    state.streamingMessage?.let { msg ->
-                        state.copy(
-                            streamingMessage = msg.copy(content = fullText.toString())
-                                .withDisplayParts()
-                        )
-                    } ?: state
-                }
-            },
-            onReasoning = { delta ->
-                // First reasoning token: record start time
-                if (fullReasoning.isEmpty()) {
-                    thinkingStartTime = System.currentTimeMillis()
-                }
-                fullReasoning.append(delta)
-                _uiState.update { state ->
-                    state.streamingMessage?.let { msg ->
-                        state.copy(
-                            streamingMessage = msg.copy(reasoning = fullReasoning.toString())
-                                .withDisplayParts()
-                        )
-                    } ?: state
-                }
-            },
-            onToolTraceUpdate = { updateStreamingToolTrace(toolTrace) }
-        )
+                throw e
+            }
+        }
     }
 
     private fun setStreamingPlaceholder() {
