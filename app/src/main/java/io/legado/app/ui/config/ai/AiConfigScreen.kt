@@ -103,6 +103,7 @@ fun AiConfigScreen(
     var editingSkill by remember { mutableStateOf<AiSkillProfile?>(null) }
     var showQuickSkillPicker by remember { mutableStateOf(false) }
     var showWorkshop by remember { mutableStateOf(false) }
+    var showAgentWorkspace by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         effects.collectLatest { effect ->
@@ -206,6 +207,18 @@ fun AiConfigScreen(
                             title = stringResource(R.string.ai_prompt_config),
                             description = stringResource(R.string.ai_prompt_config_desc),
                             onClick = onNavigateToAiPrompt
+                        )
+                    }
+                }
+            }
+
+            item {
+                SplicedColumnGroup(title = stringResource(R.string.ai_agent_workspace_title)) {
+                    SearchableSetting("ai.agent_workspace") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_agent_workspace),
+                            description = stringResource(R.string.ai_agent_workspace_desc),
+                            onClick = { showAgentWorkspace = true }
                         )
                     }
                 }
@@ -511,6 +524,11 @@ fun AiConfigScreen(
                 },
             )
         }
+    }
+
+    // Agent 工作区/沙箱文件夹：直接浏览 agent 读写的真实目录与产物文件。
+    if (showAgentWorkspace) {
+        AiAgentWorkspaceSheet(onDismiss = { showAgentWorkspace = false })
     }
 }
 
