@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -58,6 +59,15 @@ class AiChatViewModel(
     private var streamingJob: Job? = null
     private var pendingToolRun: PendingToolRun? = null
     private var thinkingStartTime: Long = 0L
+
+    /**
+     * 悬浮窗最小化/恢复会重建 Composable 并重放 OpenBookChat。
+     * nonce 标识一次「打开请求」：恢复时 nonce 相同→跳过初始化，避免 cancel 生成、
+     * 清空 streamingMessage/思考链；再次划词/重开 nonce 不同→正常初始化。
+     */
+    private var openedBookChatNonce: String? = null
+    /** 划词自动发送的 prompt 按 nonce 去重，组合重建后不重复发送。 */
+    private var autoSentPromptNonce: String? = null
 
     /**
      * Launch a generation coroutine on the application scope so it survives the
@@ -179,7 +189,7 @@ class AiChatViewModel(
             is AiChatIntent.SetReadingContext -> _uiState.update { it.copy(readingContext = intent.context) }
             is AiChatIntent.ApplySkill -> applySkill(intent.skillId)
             is AiChatIntent.OpenBookChat -> openBookChat(
-                intent.context, intent.skillId, intent.skillName, intent.initialDraft
+                intent.context, intent.skillId, intent.skillName, intent.initialDraft, intent.nonce
             )
             is AiChatIntent.FreshBookChat -> freshBookChat(intent.context, intent.skillId, intent.skillName)
             AiChatIntent.SaveConversationToWorkspace -> saveConversationToWorkspace()
@@ -204,9 +214,15 @@ class AiChatViewModel(
         context: AiReadingContext,
         skillId: String?,
         skillName: String?,
-        initialDraft: String = ""
+        initialDraft: String = "",
+        nonce: String = ""
     ) {
         _uiState.update { it.copy(readingContext = context, activeSkillName = skillName) }
+        // 最小化恢复会重建 Composable 并重放本 intent。nonce 相同说明是「恢复窗口」
+        // 而非「首次打开」，直接跳过，保住正在运行的生成与思考链（不清 streamingMessage、
+        // 不 cancel streamingJob）。再次划词/重开 nonce 不同则正常初始化。
+        if (nonce.isNotBlank() && openedBookChatNonce == nonce) return
+        if (nonce.isNotBlank()) openedBookChatNonce = nonce
         viewModelScope.launch {
             val key = bookChatKey(context.bookUrl)
             val existingId = AppConfigStore.getString(key)
@@ -231,6 +247,22 @@ class AiChatViewModel(
                     ?: "请使用「$label」技能帮我处理当前这本书。"
                 sendMessage(prompt)
             }
+        }
+    }
+
+    /**
+     * 划词动作(翻译/生图/总结)打开悬浮窗时自动发送 prompt。
+     * 按打开请求的 nonce 去重：最小化恢复、组合重建后不重复发送；
+     * 同一 nonce 只自动发一次，再次划词（新 nonce）可再次发送。
+     */
+    fun sendInitialPromptOnce(prompt: String, nonce: String) {
+        if (prompt.isBlank()) return
+        if (autoSentPromptNonce == nonce) return
+        autoSentPromptNonce = nonce
+        viewModelScope.launch {
+            // 等 openBookChat 的会话切换 effect 先执行完，再发送。
+            delay(150)
+            sendMessage(prompt)
         }
     }
 
