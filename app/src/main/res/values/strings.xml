@@ -4227,4 +4227,13 @@
 Once enabled, selection-to-image and the image tool will use this provider.</string>
     <string name="ai_workspace_desc">Workspace stores AI outputs and chat records: summaries, settings, generated images and manually saved chats. Exportable as backup.</string>
     <string name="ai_workspace_save_current">Save current chat to workspace</string>
+    <string name="ai_restore">Restore</string>
+    <string name="ai_agent_workspace_title">Agent Workspace</string>
+    <string name="ai_agent_workspace">Sandbox &amp; Storage Folder</string>
+    <string name="ai_agent_workspace_desc">The real folder the agent reads and writes. View sandbox files and exported notes.</string>
+    <string name="ai_agent_workspace_sandbox">Sandbox</string>
+    <string name="ai_agent_workspace_exports">Exports</string>
+    <string name="ai_agent_workspace_empty">No files yet. The agent will create them here when it uses file tools.</string>
+    <string name="ai_agent_workspace_no_content">Empty or binary file</string>
+    <string name="ai_agent_workspace_back">Back to list</string>
 </resources>
