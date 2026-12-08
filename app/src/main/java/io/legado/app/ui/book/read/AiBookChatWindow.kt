@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Surface
@@ -61,7 +60,6 @@ import io.legado.app.ui.ai.chat.AiChatOverflowMenu
 import io.legado.app.ui.ai.chat.AiChatViewModel
 import io.legado.app.ui.ai.chat.AiConversationMenuSheet
 import io.legado.app.ui.ai.chat.AiGeneratedMessageContent
-import io.legado.app.ui.ai.chat.AiModelChip
 import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.ui.ai.chat.AiQuickActionsBar
 import io.legado.app.ui.ai.chat.AiToolboxSheet
@@ -116,16 +114,21 @@ fun AiBookChatWindow(
     val screenH = configuration.screenHeightDp.toFloat()
 
     var maximized by remember { mutableStateOf(false) }
-    val winW = if (maximized) (screenW - 16f) else (screenW - 56f).coerceAtMost(480f)
-    val winH = if (maximized) (screenH - 96f) else (screenH * 0.5f).coerceIn(300f, 480f)
+    // 最大化：铺满整个屏幕（与主对话框一致）；还原：小窗。
+    val statusBarH = with(density) {
+        WindowInsets.systemBars.asPaddingValues().calculateTopPadding().toPx() / density.density
+    }
+    val winW = if (maximized) screenW else (screenW - 56f).coerceAtMost(480f)
+    val winH = if (maximized) (screenH - statusBarH) else (screenH * 0.5f).coerceIn(300f, 480f)
 
     var offsetX by remember { mutableFloatStateOf((screenW - winW) / 2f) }
     var offsetY by remember { mutableFloatStateOf((screenH - winH) / 2f) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(screenW, screenH, maximized) {
         if (maximized) {
-            offsetX = 8f
-            offsetY = 48f
+            // 铺满：从状态栏下方开始占满全屏，无左右边距。
+            offsetX = 0f
+            offsetY = statusBarH
         } else {
             offsetX = offsetX.coerceIn(0f, (screenW - winW).coerceAtLeast(0f))
             offsetY = offsetY.coerceIn(0f, (screenH - winH).coerceAtLeast(0f))
@@ -143,19 +146,21 @@ fun AiBookChatWindow(
     )
 
     // 键盘避让：悬浮窗是绝对 offset 定位，输入法弹出不会自动避让。
-    // 用小窗/大窗当前可用的 IME 高度（dp）动态调整位置/尺寸：
-    // - 小窗：整体往上移，保证输入框露在键盘上方；
-    // - 大窗：顶部不动，只缩短窗口高度（底部上抬）。
+    // - 小窗：只上移「窗口底部越过键盘顶部」的那部分距离，保证输入框露出即可，
+    //   不再整体上移一个键盘高度（此前会顶到屏幕顶部，用户反馈要往下移一点）。
+    // - 全屏：顶部固定在状态栏下方，只缩短窗口高度让底部随键盘上抬。
     val imeHeightDp = with(density) {
         WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() / density.density
     }.coerceAtLeast(0f)
-    // 小窗整体上移，但不能顶出屏幕（保留 8dp 上边距）。
+    val keyboardTopY = screenH - imeHeightDp
     val effectiveY = if (!maximized) {
-        (shownY - imeHeightDp).coerceAtLeast(8f)
+        // 仅当下边被键盘挡住时才上移，且保留 8dp 上边距；键盘收起时回到原位。
+        val overlap = (shownY + winH - keyboardTopY + 8f).coerceAtLeast(0f)
+        (shownY - overlap).coerceAtLeast(8f)
     } else {
         shownY
     }
-    // 大窗顶部固定 offsetY=48f，底部随键盘上抬；小窗高度不变。
+    // 全屏随键盘缩短高度（底部上抬）；小窗高度不变。
     val effectiveWinH = if (maximized) {
         (winH - imeHeightDp).coerceAtLeast(240f)
     } else {
@@ -205,9 +210,10 @@ fun AiBookChatWindow(
     var toolboxShown by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(if (maximized) 12.dp else 20.dp),
+        // 全屏铺满时去掉圆角与阴影，还原为小窗时保持圆角浮层。
+        shape = RoundedCornerShape(if (maximized) 0.dp else 20.dp),
         color = LegadoTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 12.dp,
+        shadowElevation = if (maximized) 0.dp else 12.dp,
         tonalElevation = 3.dp,
         modifier = Modifier
             .offset(x = shownX.dp, y = effectiveY.dp)
@@ -254,19 +260,7 @@ fun AiBookChatWindow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    // 顶栏模型 chip：显示当前实际选中模型，点击直接切换（参照阅读Archive）。
-                    AiModelChip(
-                        models = state.availableModels,
-                        currentModelId = state.currentModelId,
-                        enabled = !state.isSending,
-                        onSelectModel = { viewModel.onIntent(AiChatIntent.SelectModel(it)) },
-                    )
                 }
-                MediumTonalButton(
-                    onClick = { toolboxShown = true },
-                    icon = Icons.Default.Build,
-                    contentDescription = stringResource(R.string.ai_toolbox_open),
-                )
                 Box {
                     MediumTonalButton(
                         onClick = { overflowExpanded = true },
@@ -280,6 +274,7 @@ fun AiBookChatWindow(
                         onMaximize = { maximized = !maximized },
                         onMinimize = onMinimize,
                         onClose = onDismiss,
+                        onOpenToolbox = { toolboxShown = true },
                         maximized = maximized,
                     )
                 }
