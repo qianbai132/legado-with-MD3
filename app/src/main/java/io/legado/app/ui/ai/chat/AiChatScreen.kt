@@ -500,14 +500,8 @@ fun AiChatScreen(
                                     onClear = { onIntent(AiChatIntent.SetReadingContext(null)) }
                                 )
                             }
-                            // v40 可见功能：快捷指令按钮行（联网/生图/总结/工作区/翻译/续写）+ 工具箱入口。
-                            AiQuickActionsBar(
-                                enabled = !state.isSending,
-                                onSendPrompt = { onIntent(AiChatIntent.SendMessage(it)) },
-                                onOpenWorkspace = { onIntent(AiChatIntent.ToggleWorkspace) },
-                                onOpenToolbox = { toolboxShown = true },
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            )
+                            // 快捷指令按钮行已按用户要求从聊天框上方移除（功能仍可从顶栏工具箱、
+                            // +号菜单、划词菜单进入，AiQuickActionsBar 组件保留不删）。
                             ChatInputBar(
                                 value = draft,
                                 isSending = state.isSending,
