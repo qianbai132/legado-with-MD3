@@ -4227,4 +4227,13 @@
 配置并启用后，划词「AI生图」和对话框里的生图工具就会用这个供应商生成图片。</string>
     <string name="ai_workspace_desc">工作区保存 AI 产物与对话记录：总结、设定、生成的图片、手动保存的对话都在这里，可导出备份。</string>
     <string name="ai_workspace_save_current">保存当前对话到工作区</string>
+    <string name="ai_restore">还原</string>
+    <string name="ai_agent_workspace_title">Agent 工作区</string>
+    <string name="ai_agent_workspace">沙箱与存储文件夹</string>
+    <string name="ai_agent_workspace_desc">这是 AI 智能体真正读写的文件夹，可查看沙箱文件与导出的笔记。</string>
+    <string name="ai_agent_workspace_sandbox">沙箱</string>
+    <string name="ai_agent_workspace_exports">导出文件</string>
+    <string name="ai_agent_workspace_empty">暂无文件。AI 使用文件工具时会在这里生成。</string>
+    <string name="ai_agent_workspace_no_content">空文件或二进制文件</string>
+    <string name="ai_agent_workspace_back">返回列表</string>
 </resources>
