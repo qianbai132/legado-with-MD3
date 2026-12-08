@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
@@ -196,7 +197,10 @@ fun AiAddMenuTrigger(
                 style = LegadoTheme.typography.titleSmall,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
-            if (skills.isEmpty()) {
+            // 「书源驯兽师」不在 + 号菜单显示：能看到的书说明已有书源，无需从此入口再造。
+            // 仅隐藏入口，技能本身仍在 AI 设置里可启用、可由 AI 通过 load_skill 调用。
+            val visibleSkills = skills.filter { it.id != "builtin.book_source_tamer" }
+            if (visibleSkills.isEmpty()) {
                 AppText(
                     text = stringResource(R.string.ai_add_no_skills),
                     style = LegadoTheme.typography.bodyMedium,
@@ -204,7 +208,7 @@ fun AiAddMenuTrigger(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
                 )
             } else {
-                skills.forEach { skill ->
+                visibleSkills.forEach { skill ->
                     NormalCard(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         onClick = {
@@ -510,6 +514,8 @@ fun AiChatOverflowMenu(
     onMaximize: (() -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    /** 当前是否已最大化：为 true 时最大化项显示「还原」。 */
+    maximized: Boolean = false,
 ) {
     RoundDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) { dismiss ->
         RoundDropdownMenuItem(
@@ -519,8 +525,13 @@ fun AiChatOverflowMenu(
         )
         if (onMaximize != null) {
             RoundDropdownMenuItem(
-                text = stringResource(R.string.ai_maximize),
-                leadingIcon = { Icon(Icons.Default.Fullscreen, contentDescription = null) },
+                text = stringResource(if (maximized) R.string.ai_restore else R.string.ai_maximize),
+                leadingIcon = {
+                    Icon(
+                        if (maximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = null
+                    )
+                },
                 onClick = { dismiss(); onMaximize() },
             )
         }
