@@ -50,6 +50,11 @@ object AiFloatingChatController {
         val initialDraft: String = "",
         /** 划词动作(翻译/生图/总结等)打开即自动发送的完整 prompt。 */
         val initialPrompt: String = "",
+        /**
+         * 每次打开生成的唯一 id。最小化/恢复复用同一请求(nonce 不变)→不重复初始化、不打断生成；
+         * 再次划词/重新打开是新请求(nonce 变化)→正常初始化。
+         */
+        val nonce: String = System.nanoTime().toString(),
     )
 
     private val _request = MutableStateFlow<ChatRequest?>(null)
@@ -169,6 +174,7 @@ fun AiFloatingChatHost() {
             skillName = req.skillName,
             initialDraft = req.initialDraft,
             initialPrompt = req.initialPrompt,
+            nonce = req.nonce,
             onMinimize = { AiFloatingChatController.minimize() },
             onDismiss = { AiFloatingChatController.close() },
         )
