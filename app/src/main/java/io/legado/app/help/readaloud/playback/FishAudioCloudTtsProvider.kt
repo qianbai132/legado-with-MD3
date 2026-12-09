@@ -88,7 +88,14 @@ internal class FishAudioCloudTtsProvider : CloudTtsProvider {
         return cloudTtsHttpClient.newCall(httpRequest).execute().use { response ->
             val bytes = response.requireCloudTtsSuccessful("Fish Audio").body.bytes()
             require(bytes.isNotEmpty()) { "Fish Audio 没有返回音频数据" }
-            CloudTtsAudio(bytes, format, request.sampleRate)
+            if (format == "pcm") {
+                // Fish Audio 的 pcm 是无头 16bit 裸流，Android MediaPlayer 无法直接播放。
+                // 补 44 字节 WAV 头后再交给播放器，避免"试听播放失败/无声"。
+                val rate = request.sampleRate?.takeIf { it > 0 } ?: DEFAULT_PCM_SAMPLE_RATE
+                CloudTtsAudio(pcm16MonoToWav(bytes, rate), "wav", rate)
+            } else {
+                CloudTtsAudio(bytes, format, request.sampleRate)
+            }
         }
     }
 
@@ -121,6 +128,8 @@ internal class FishAudioCloudTtsProvider : CloudTtsProvider {
     private companion object {
         const val DEFAULT_BASE_URL = "https://api.fish.audio"
         const val DEFAULT_MODEL = "s3-pro-free"
+        // pcm 裸流补 WAV 头时使用的默认采样率（请求未指定 sample_rate 时）
+        const val DEFAULT_PCM_SAMPLE_RATE = 24_000
         // 低随机性以锁定音色：Fish Audio 官方默认 0.7/0.7，逐句合成会明显变声。
         const val DEFAULT_TEMPERATURE = 0.2
         const val DEFAULT_TOP_P = 0.2
