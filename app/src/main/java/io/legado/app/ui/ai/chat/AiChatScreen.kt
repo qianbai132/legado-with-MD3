@@ -148,7 +148,18 @@ fun AiChatScreen(
     effects: Flow<AiChatEffect>,
     onIntent: (AiChatIntent) -> Unit,
     onBackClick: () -> Unit,
-    onOpenBookInfo: (AiChatBookResultUi) -> Unit
+    onOpenBookInfo: (AiChatBookResultUi) -> Unit,
+    /**
+     * 嵌入模式：悬浮小窗最大化时复用本组件。此时外层浮层已处理系统栏，
+     * 需跳过 AppScaffold 及顶部/底部的系统栏 padding，避免二次留白导致布局错位。
+     */
+    embedded: Boolean = false,
+    /** 非空时在溢出菜单显示「最小化」（悬浮窗形态专用）。 */
+    onMinimize: (() -> Unit)? = null,
+    /** 非空时在溢出菜单显示「最大化/还原」（悬浮窗形态专用）。 */
+    onMaximize: (() -> Unit)? = null,
+    /** 当前是否已最大化：为 true 时最大化项显示「还原」。 */
+    maximized: Boolean = false,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -433,8 +444,9 @@ fun AiChatScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .imePadding()
-                        .navigationBarsPadding()
+                        // 嵌入式（悬浮窗最大化）由外层浮层统一处理键盘/系统栏避让，
+                        // 这里不再叠加 inset，否则会二次上抬导致输入区错位。
+                        .then(if (!embedded) Modifier.imePadding().navigationBarsPadding() else Modifier)
                 ) {
                     Box(
                         modifier = Modifier
@@ -544,7 +556,7 @@ fun AiChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .then(if (!embedded) Modifier.statusBarsPadding() else Modifier)
                             .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -575,7 +587,10 @@ fun AiChatScreen(
                                 expanded = overflowExpanded,
                                 onDismiss = { overflowExpanded = false },
                                 onNewChat = { onIntent(AiChatIntent.NewConversation) },
+                                onMaximize = onMaximize,
+                                onMinimize = onMinimize,
                                 onClose = onBackClick,
+                                maximized = maximized,
                             )
                         }
                     }
