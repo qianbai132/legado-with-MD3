@@ -95,7 +95,13 @@ class AiToolRepository(
     override fun availableTools(): List<AiToolDefinition> {
         val disabled = AiToolGroupSettings.disabledGroups()
         if (disabled.isEmpty()) return tools
-        return tools.filterNot { tool -> toolGroupOf(tool.name)?.let { it in disabled } == true }
+        // load_skill 是所有技能（含书源驯兽师）的加载入口，必须始终可用：
+        // 否则用户在工具箱关掉 Skill 组后，系统提示词里的书源引导会让模型去调一个
+        // 不存在的工具，直接卡死。其余分组仍按用户开关过滤。
+        return tools.filterNot { tool ->
+            tool.name != TOOL_LOAD_SKILL &&
+                toolGroupOf(tool.name)?.let { it in disabled } == true
+        }
     }
 
     override fun requiresConfirmation(toolName: String): Boolean {
