@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
@@ -116,11 +117,21 @@ fun AiBookChatWindow(
 
     var maximized by remember { mutableStateOf(false) }
     // 最大化：铺满整个屏幕（与主对话框一致）；还原：小窗。
+    // 顶部/底部系统栏都要扣除：只扣顶部会让输入框压在底部导航栏上，
+    // 这正是「最大化后 UI 乱、内容空白、输入框贴到底栏」的根因之一。
+    val systemBarsPadding = WindowInsets.systemBars.asPaddingValues()
     val statusBarH = with(density) {
-        WindowInsets.systemBars.asPaddingValues().calculateTopPadding().toPx() / density.density
+        systemBarsPadding.calculateTopPadding().toPx() / density.density
+    }
+    val navBarH = with(density) {
+        systemBarsPadding.calculateBottomPadding().toPx() / density.density
     }
     val winW = if (maximized) screenW else (screenW - 56f).coerceAtMost(480f)
-    val winH = if (maximized) (screenH - statusBarH) else (screenH * 0.5f).coerceIn(300f, 480f)
+    val winH = if (maximized) {
+        (screenH - statusBarH - navBarH).coerceAtLeast(240f)
+    } else {
+        (screenH * 0.5f).coerceIn(300f, 480f)
+    }
 
     var offsetX by remember { mutableFloatStateOf((screenW - winW) / 2f) }
     var offsetY by remember { mutableFloatStateOf((screenH - winH) / 2f) }
@@ -162,6 +173,8 @@ fun AiBookChatWindow(
         shownY
     }
     // 全屏随键盘缩短高度（底部上抬）；小窗高度不变。
+    // 返回确定高度而非区间：Column 里消息列表用 weight(1f) 分配剩余空间，
+    // 父容器只有 heightIn 而没有确定高度时 weight 无法分配 → 内容区塌陷成空白。
     val effectiveWinH = if (maximized) {
         (winH - imeHeightDp).coerceAtLeast(240f)
     } else {
@@ -219,9 +232,9 @@ fun AiBookChatWindow(
         modifier = Modifier
             .offset(x = shownX.dp, y = effectiveY.dp)
             .width(winW.dp)
-            .heightIn(min = 240.dp, max = effectiveWinH.dp),
+            .height(effectiveWinH.dp),
     ) {
-        Column {
+        Column(Modifier.fillMaxWidth()) {
             // 顶栏：左折叠菜单 / 中间可拖动标题 / 右溢出菜单。
             Row(
                 modifier = Modifier
@@ -275,7 +288,6 @@ fun AiBookChatWindow(
                         onMaximize = { maximized = !maximized },
                         onMinimize = onMinimize,
                         onClose = onDismiss,
-                        onOpenToolbox = { toolboxShown = true },
                         maximized = maximized,
                     )
                 }
