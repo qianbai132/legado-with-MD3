@@ -4236,4 +4236,8 @@ Once enabled, selection-to-image and the image tool will use this provider.</str
     <string name="ai_agent_workspace_empty">No files yet. The agent will create them here when it uses file tools.</string>
     <string name="ai_agent_workspace_no_content">Empty or binary file</string>
     <string name="ai_agent_workspace_back">Back to list</string>
+    <string name="ai_agent_workspace_backups">Backups</string>
+    <string name="ai_agent_workspace_desc2">This is the agent file sandbox: the AI creates and edits files here with file tools, and automatically backs up every change to "Backups".</string>
+    <string name="ai_agent_workspace_image">Image preview</string>
+    <string name="ai_agent_workspace_binary">Binary file, cannot preview as text</string>
 </resources>
