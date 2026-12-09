@@ -275,6 +275,7 @@ $lines""".trimIndent().let { "\n\n$it" }
             If a tool says content is missing or unavailable, state that limitation clearly and do not invent book content.
             Save notes or summaries only when the user explicitly asks to save them.
             Do not reveal hidden chain-of-thought. If reasoning is useful, provide a brief reasoning summary.
+            ${bookSourceGuidance()}
         """.trimIndent()
 
         val contextBlock = readingContext?.let { ctx ->
@@ -321,6 +322,22 @@ $lines""".trimIndent().let { "\n\n$it" }
     private fun AiReasoningLevel.resolveModelDefault(default: AiReasoningLevel): AiReasoningLevel {
         return if (this == AiReasoningLevel.AUTO) default else this
     }
+
+    /**
+     * 书源任务引导：书源驯兽师是一份 150KB+ 的渐进式 Skill，模型必须先 load_skill
+     * 加载正文才具备「分析站点结构 / 校验规则 / 真实调试」的正确方法。此前系统提示词
+     * 完全没提，模型遇到「修复书源」只会凭空猜、开长思考直到超时。这里明确要求：
+     * 只要涉及书源规则，第一步必须 load_skill("书源驯兽师")，按技能正文执行，
+     * 并优先给出可落地的书源 JSON，避免无休止推理。
+     */
+    private fun bookSourceGuidance(): String = """
+        ## Book source tasks (IMPORTANT)
+        When the user asks to create, debug, fix, or analyze a Legado book source (书源) or its rules (搜索/目录/正文规则),
+        your FIRST action must be calling the tool load_skill with name "书源驯兽师" to load the full skill body.
+        Then follow that skill's instructions strictly. Never guess book source rules from memory or
+        spend many reasoning turns speculating. Prefer producing a concrete, usable book source JSON quickly;
+        if the site cannot be reached, say so plainly instead of long internal deliberation.
+    """.trimIndent()
 
     companion object {
         const val MAX_HISTORY_MESSAGES = 12
