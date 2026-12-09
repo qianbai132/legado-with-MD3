@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.ai
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,11 +43,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * AI 设置里的「Agent 工作区 / 沙箱文件夹」。
+ * AI 设置里的「Agent 工作区 / 文件沙箱」。
  *
- * 阅读 Archive 的做法：工作区不是聊天框里的装饰，而是这个 agent 真正读写的文件夹。
- * 这里直接展示 agent 工具（write_file / read_file 等）使用的沙箱根目录
- * [AiWorkspaceFiles.exportDir]/ai_files，以及产物导出的 .md 文件，可点开查看文本。
+ * 这是 AI 智能体真正读写的文件夹：AI 通过文件工具（write_file / replace_text /
+ * insert_text / delete_file 等）在 [AiWorkspaceFiles.exportDir]/ai_files 下创建和编辑文件，
+ * 每次改动前自动备份到同目录的 .backups。这里把沙箱、备份、导出三个目录都呈现出来，
+ * 文本文件以文本预览，图片以图片预览（不再把二进制当 UTF-8 读成乱码）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,10 +56,13 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val exportDir = AiWorkspaceFiles.exportDir
     val sandboxRoot = File(exportDir, "ai_files")
+    val backupRoot = File(sandboxRoot, ".backups")
 
     var browsingDir by remember { mutableStateOf(sandboxRoot) }
     var previewFile by remember { mutableStateOf<File?>(null) }
+    // 预览内容：文本 / 图片 Bitmap / null（二进制无法预览）
     var previewText by remember { mutableStateOf<String?>(null) }
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     fun refreshList(): List<File> {
         browsingDir.mkdirs()
@@ -63,6 +71,26 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
             .orEmpty()
     }
     var files by remember(browsingDir) { mutableStateOf(refreshList()) }
+
+    val imageExts = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
+
+    fun openPreview(file: File) {
+        previewFile = file
+        previewBitmap = null
+        previewText = null
+        val ext = file.extension.lowercase(Locale.ROOT)
+        if (ext in imageExts) {
+            previewBitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        } else {
+            // 仅对疑似文本文件按 UTF-8 解码；二进制可能解出乱码，交给上层判定。
+            val bytes = runCatching { file.readBytes() }.getOrNull()
+            if (bytes != null && bytes.size <= 2_000_000 &&
+                !bytes.contains(0.toByte())
+            ) {
+                previewText = String(bytes, Charsets.UTF_8).take(8000)
+            }
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -84,7 +112,7 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
                 )
             }
             AppText(
-                text = context.getString(R.string.ai_agent_workspace_desc),
+                text = context.getString(R.string.ai_agent_workspace_desc2),
                 style = LegadoTheme.typography.bodySmall,
                 color = LegadoTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 6.dp),
@@ -108,6 +136,14 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
                 )
                 MediumTonalButton(
                     onClick = {
+                        browsingDir = backupRoot
+                        files = refreshList()
+                        previewFile = null
+                    },
+                    text = context.getString(R.string.ai_agent_workspace_backups),
+                )
+                MediumTonalButton(
+                    onClick = {
                         browsingDir = exportDir
                         files = refreshList()
                         previewFile = null
@@ -122,18 +158,46 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
                     text = file.name,
                     style = LegadoTheme.typography.titleSmallEmphasized,
                 )
-                AppText(
-                    text = previewText ?: context.getString(R.string.ai_agent_workspace_no_content),
-                    style = LegadoTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .padding(8.dp),
-                )
+                when {
+                    previewBitmap != null -> {
+                        AppText(
+                            text = context.getString(R.string.ai_agent_workspace_image),
+                            style = LegadoTheme.typography.labelMedium,
+                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Image(
+                            bitmap = previewBitmap!!.asImageBitmap(),
+                            contentDescription = file.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                    previewText != null -> {
+                        AppText(
+                            text = previewText!!,
+                            style = LegadoTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .padding(8.dp),
+                        )
+                    }
+                    else -> {
+                        AppText(
+                            text = context.getString(R.string.ai_agent_workspace_binary),
+                            style = LegadoTheme.typography.bodySmall,
+                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 MediumTonalButton(
-                    onClick = { previewFile = null; previewText = null },
+                    onClick = { previewFile = null; previewText = null; previewBitmap = null },
                     text = context.getString(R.string.ai_agent_workspace_back),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -164,10 +228,7 @@ fun AiAgentWorkspaceSheet(onDismiss: () -> Unit) {
                                             browsingDir = file
                                             files = refreshList()
                                         } else {
-                                            previewFile = file
-                                            previewText = runCatching {
-                                                file.readText(Charsets.UTF_8).take(8000)
-                                            }.getOrNull()
+                                            openPreview(file)
                                         }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
