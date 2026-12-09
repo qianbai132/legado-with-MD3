@@ -56,6 +56,7 @@ import io.legado.app.R
 import io.legado.app.domain.model.AiErrorKind
 import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.ui.ai.chat.AiAddMenuTrigger
+import io.legado.app.ui.ai.chat.AiChatScreen
 import io.legado.app.ui.ai.chat.AiChatEffect
 import io.legado.app.ui.ai.chat.AiChatIntent
 import io.legado.app.ui.ai.chat.AiChatOverflowMenu
@@ -234,6 +235,22 @@ fun AiBookChatWindow(
             .width(winW.dp)
             .height(effectiveWinH.dp),
     ) {
+        if (maximized) {
+            // 最大化：直接复用主对话框那一套 UI 组件，共用同一个 ViewModel。
+            // 会话、流式生成、思考链、工具时间线全部连续，UI 与主对话完全一致，
+            // 不再用浮层自己那套简化渲染（那正是「最大化后 UI 乱」的根因）。
+            AiChatScreen(
+                state = state,
+                effects = viewModel.effects,
+                onIntent = { viewModel.onIntent(it) },
+                onBackClick = { maximized = false },
+                onOpenBookInfo = { },
+                embedded = true,
+                onMinimize = onMinimize,
+                onMaximize = { maximized = false },
+                maximized = true,
+            )
+        } else {
         Column(Modifier.fillMaxWidth()) {
             // 顶栏：左折叠菜单 / 中间可拖动标题 / 右溢出菜单。
             Row(
@@ -454,6 +471,7 @@ fun AiBookChatWindow(
                 )
             }
         }
+        } // else：小窗自己那套紧凑 UI
     }
 
     AiConversationMenuSheet(
