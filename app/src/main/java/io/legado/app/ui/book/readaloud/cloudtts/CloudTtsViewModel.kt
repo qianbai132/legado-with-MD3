@@ -646,7 +646,10 @@ class CloudTtsViewModel(
             val catalog = synthesizer.fetchVoices(engine)
             val voice = catalog.firstOrNull()
                 ?: error(application.getString(R.string.cloud_tts_no_test_voice))
-            val file = File(application.cacheDir, "cloud_tts_preview/${engine.id.hashCode()}.audio")
+            val file = File(
+                application.cacheDir,
+                "cloud_tts_preview/test_${engine.id.hashCode()}_${System.nanoTime()}.audio"
+            )
             val request = CloudTtsSynthesisRequest(
                 text = application.getString(R.string.cloud_tts_connection_test_text),
                 voiceId = voice.id,
@@ -961,7 +964,12 @@ class CloudTtsViewModel(
         }
         _uiState.update { it.copy(testing = true) }
         val draft = textOverride?.takeIf { it.isNotBlank() }
-        val file = File(application.cacheDir, "cloud_tts_preview/${editor.engineId.hashCode()}.audio")
+        // 文件名带时间戳：连接测试/试听/多次连点各自独立，避免并发写同一个
+        // engineId.hashCode().audio 导致互相覆盖、读到半截文件或误播旧音频。
+        val file = File(
+            application.cacheDir,
+            "cloud_tts_preview/preview_${editor.engineId.hashCode()}_${System.nanoTime()}.audio"
+        )
         try {
             runCatching {
                 if (editor.engineType == ReadAloudVoice.ENGINE_SYSTEM) {
@@ -1012,7 +1020,19 @@ class CloudTtsViewModel(
                         )
                     }
                 }
-                _effects.tryEmit(CloudTtsEffect.PlayPreview(file.absolutePath))
+                when {
+                    // 云端合成失败：synthesizeDetailed 不抛异常而是把失败包进 diagnostics，
+                    // 此时根本没写出音频文件。若照旧播放只会报 FileNotFoundException(ENOENT)，
+                    // 把真实原因（HTTP 402/鉴权/网络中断等）盖掉。这里弹诊断面板显示真错误。
+                    diagnostics != null && !diagnostics.success ->
+                        _uiState.update {
+                            it.copy(activeDialog = CloudTtsDialog.Diagnostics(diagnostics, false))
+                        }
+                    // 系统/HTTP 分支 diagnostics 为 null，check 已保证成功；再兜底检查文件确实生成
+                    !file.exists() || file.length() <= 0L ->
+                        showError(application.getString(R.string.cloud_tts_no_audio))
+                    else -> _effects.tryEmit(CloudTtsEffect.PlayPreview(file.absolutePath))
+                }
             }.onFailure { if (it is CancellationException) throw it else showError(formatError(it)) }
         } finally {
             _uiState.update { it.copy(testing = false) }
