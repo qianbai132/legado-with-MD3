@@ -576,7 +576,6 @@ fun AiChatScreen(
                                 onDismiss = { overflowExpanded = false },
                                 onNewChat = { onIntent(AiChatIntent.NewConversation) },
                                 onClose = onBackClick,
-                                onOpenToolbox = { toolboxShown = true },
                             )
                         }
                     }
