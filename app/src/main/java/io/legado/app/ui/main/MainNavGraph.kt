@@ -56,8 +56,7 @@ import io.legado.app.service.AudioPlayService
 import io.legado.app.ui.about.AboutEffect
 import io.legado.app.ui.about.AboutScreen
 import io.legado.app.ui.about.AboutViewModel
-import io.legado.app.ui.ai.chat.AiChatRouteScreen
-import io.legado.app.ui.ai.chat.AiReadingContext
+import io.legado.app.ui.ai.chat.AiFloatingChatController
 import io.legado.app.ui.book.audio.AudioPlayEffect
 import io.legado.app.ui.book.audio.AudioPlayIntent
 import io.legado.app.ui.book.audio.AudioPlayScreenContent
@@ -789,33 +788,23 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteAiChat> { route ->
-        val readingContext = remember(route) {
-            route.bookUrl?.takeIf { it.isNotBlank() }?.let { bookUrl ->
-                AiReadingContext(
-                    bookUrl = bookUrl,
+        // 统一 AI 对话：所有入口(书架/阅读页/deeplink)都收敛到顶层悬浮宿主的同一个会话，
+        // 这里只做转发后立即出栈，避免出现「第二套对话」与主对话打开时悬浮球仍显示的问题。
+        // 全屏对话、最小化、后台生成都由 AiFloatingChatHost 统一提供。
+        LaunchedEffect(route) {
+            AiFloatingChatController.open(
+                AiFloatingChatController.ChatRequest(
+                    bookUrl = route.bookUrl?.takeIf { it.isNotBlank() }
+                        ?: AiFloatingChatController.GLOBAL_BOOK_URL,
                     bookName = route.bookName.orEmpty(),
                     bookAuthor = route.bookAuthor.orEmpty(),
                     chapterIndex = route.chapterIndex,
-                    chapterTitle = route.chapterTitle.orEmpty()
+                    chapterTitle = route.chapterTitle.orEmpty(),
+                    skillId = route.initialSkillId,
                 )
-            }
+            )
+            onNavigateBack()
         }
-        AiChatRouteScreen(
-            readingContext = readingContext,
-            initialSkillId = route.initialSkillId,
-            onBackClick = { onNavigateBack() },
-            onOpenBookInfo = { book ->
-                onNavigateToRoute(
-                    MainRouteBookInfo(
-                        name = book.name,
-                        author = book.author,
-                        bookUrl = book.bookUrl,
-                        origin = book.origin,
-                        coverPath = book.coverPath
-                    )
-                )
-            }
-        )
     }
 
     entry<MainRouteSettingsAiModelEdit> { route ->

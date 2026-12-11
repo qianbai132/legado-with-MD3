@@ -46,6 +46,8 @@ object AiFloatingChatController {
     data class ChatRequest(
         val bookUrl: String,
         val bookName: String,
+        val bookAuthor: String = "",
+        val chapterIndex: Int? = null,
         val chapterTitle: String = "",
         val skillId: String? = null,
         val skillName: String? = null,
@@ -154,7 +156,9 @@ object AiFloatingChatController {
  * 正是会话错位、生成被打断、UI 越改越乱的根因，这里已彻底移除那一层。
  */
 @Composable
-fun AiFloatingChatHost() {
+fun AiFloatingChatHost(
+    onOpenBookInfo: (AiChatBookResultUi) -> Unit = {},
+) {
     val request by AiFloatingChatController.request.collectAsStateWithLifecycle()
     val minimized by AiFloatingChatController.minimized.collectAsStateWithLifecycle()
     val globalFabVisible by AiFloatingChatController.globalFabVisible.collectAsStateWithLifecycle()
@@ -173,6 +177,8 @@ fun AiFloatingChatHost() {
                 context = AiReadingContext(
                     bookUrl = req.bookUrl,
                     bookName = req.bookName,
+                    bookAuthor = req.bookAuthor,
+                    chapterIndex = req.chapterIndex,
                     chapterTitle = req.chapterTitle,
                 ),
                 skillId = req.skillId,
@@ -221,7 +227,7 @@ fun AiFloatingChatHost() {
                     effects = viewModel.effects,
                     onIntent = { viewModel.onIntent(it) },
                     onBackClick = { AiFloatingChatController.close() },
-                    onOpenBookInfo = { },
+                    onOpenBookInfo = onOpenBookInfo,
                     embedded = false,
                     onMinimize = { AiFloatingChatController.minimize() },
                     // 不再提供「最大化/还原」：本对话本身就是全屏主对话框。

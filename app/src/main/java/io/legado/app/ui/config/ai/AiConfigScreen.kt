@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +107,12 @@ fun AiConfigScreen(
     var showQuickSkillPicker by remember { mutableStateOf(false) }
     var showWorkshop by remember { mutableStateOf(false) }
     var showAgentWorkspace by remember { mutableStateOf(false) }
+    // 工具与技能折叠栏：默认收起，展开状态用 rememberSaveable 记忆（本组合内存活）。
+    var toolsSkillsExpanded by rememberSaveable { mutableStateOf(false) }
+    // 工具自动批准开关：默认开，写类工具不再逐条弹确认。
+    var autoApproveTools by rememberSaveable {
+        mutableStateOf(AppConfigStore.getBoolean(PreferKey.aiAutoApproveTools) ?: true)
+    }
 
     LaunchedEffect(Unit) {
         effects.collectLatest { effect ->
@@ -234,76 +243,121 @@ fun AiConfigScreen(
                 }
             }
 
+            // 工具自动批准：显眼开关，独立于折叠栏，避免后台生成被确认弹窗打断。
             item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_skills)) {
-                    state.skills.forEach { skill ->
-                        ClickableSettingItem(
-                            title = skill.name,
-                            description = skill.description.ifBlank {
-                                stringResource(R.string.ai_skill_no_description)
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Switch(
-                                        checked = skill.enabled,
-                                        onCheckedChange = {
-                                            onIntent(AiConfigIntent.SetSkillEnabled(skill.id, it))
-                                        }
-                                    )
-                                    IconButton(
-                                        onClick = { onIntent(AiConfigIntent.DeleteSkill(skill.id)) }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = stringResource(R.string.delete)
-                                        )
-                                    }
+                SplicedColumnGroup(title = stringResource(R.string.ai_agent_permission)) {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.ai_auto_approve_tools),
+                        description = stringResource(R.string.ai_auto_approve_tools_desc),
+                        trailingContent = {
+                            Switch(
+                                checked = autoApproveTools,
+                                onCheckedChange = { checked ->
+                                    autoApproveTools = checked
+                                    AppConfigStore.putBoolean(PreferKey.aiAutoApproveTools, checked)
                                 }
-                            },
-                            onClick = { editingSkill = skill.toProfile() }
-                        )
-                    }
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_quick_skill_picker),
-                        description = stringResource(R.string.ai_quick_skill_picker_desc),
-                        onClick = { showQuickSkillPicker = true }
-                    )
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_new_skill),
+                            )
+                        },
                         onClick = {
-                            editingSkill = AiSkillProfile(id = "", name = "", content = "")
+                            autoApproveTools = !autoApproveTools
+                            AppConfigStore.putBoolean(PreferKey.aiAutoApproveTools, autoApproveTools)
                         }
                     )
                 }
             }
 
+            // 工具与技能统一收进一个折叠栏：默认收起，点击标题行展开/收起。
+            // 展开状态用 rememberSaveable 记忆，纯 UI 重排，开关/删除/编辑逻辑不变。
             item {
-                SplicedColumnGroup(title = stringResource(R.string.ai_tool_groups)) {
-                    Text(
-                        text = stringResource(R.string.ai_tool_groups_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                SplicedColumnGroup(title = stringResource(R.string.ai_tools_skills_group)) {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.ai_tools_skills_group_hint),
+                        description = stringResource(R.string.ai_tools_skills_group_hint_desc),
+                        trailingContent = {
+                            Icon(
+                                imageVector = if (toolsSkillsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = stringResource(R.string.expand_or_collapse)
+                            )
+                        },
+                        onClick = { toolsSkillsExpanded = !toolsSkillsExpanded }
                     )
-                    AiToolGroup.values().forEach { group ->
-                        val enabled = group.key !in state.disabledToolGroups
-                        ClickableSettingItem(
-                            title = stringResource(group.titleRes()),
-                            description = stringResource(group.descriptionRes()),
-                            trailingContent = {
-                                Switch(
-                                    checked = enabled,
-                                    onCheckedChange = { checked ->
-                                        onIntent(
-                                            AiConfigIntent.SetToolGroupEnabled(group.key, checked)
+                    if (toolsSkillsExpanded) {
+                        Text(
+                            text = stringResource(R.string.ai_skills),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        state.skills.forEach { skill ->
+                            ClickableSettingItem(
+                                title = skill.name,
+                                description = skill.description.ifBlank {
+                                    stringResource(R.string.ai_skill_no_description)
+                                },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = skill.enabled,
+                                            onCheckedChange = {
+                                                onIntent(AiConfigIntent.SetSkillEnabled(skill.id, it))
+                                            }
                                         )
+                                        IconButton(
+                                            onClick = { onIntent(AiConfigIntent.DeleteSkill(skill.id)) }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = stringResource(R.string.delete)
+                                            )
+                                        }
                                     }
-                                )
-                            },
+                                },
+                                onClick = { editingSkill = skill.toProfile() }
+                            )
+                        }
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_quick_skill_picker),
+                            description = stringResource(R.string.ai_quick_skill_picker_desc),
+                            onClick = { showQuickSkillPicker = true }
+                        )
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_new_skill),
                             onClick = {
-                                onIntent(AiConfigIntent.SetToolGroupEnabled(group.key, !enabled))
+                                editingSkill = AiSkillProfile(id = "", name = "", content = "")
                             }
                         )
+                        Text(
+                            text = stringResource(R.string.ai_tool_groups),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.ai_tool_groups_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        AiToolGroup.values().forEach { group ->
+                            val enabled = group.key !in state.disabledToolGroups
+                            ClickableSettingItem(
+                                title = stringResource(group.titleRes()),
+                                description = stringResource(group.descriptionRes()),
+                                trailingContent = {
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { checked ->
+                                            onIntent(
+                                                AiConfigIntent.SetToolGroupEnabled(group.key, checked)
+                                            )
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    onIntent(AiConfigIntent.SetToolGroupEnabled(group.key, !enabled))
+                                }
+                            )
+                        }
                     }
                 }
             }

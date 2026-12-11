@@ -6,6 +6,8 @@ object PreferKey {
     const val aiSkillsSeeded = "aiSkillsSeeded"
     const val aiSkillsSeedVersion = "aiSkillsSeedVersion"
     const val aiDisabledToolGroups = "aiDisabledToolGroups"
+    /** 工具操作自动批准：开启时写类工具不再逐条弹确认，默认 true。 */
+    const val aiAutoApproveTools = "aiAutoApproveTools"
     /** 全局默认生图模型的 modelProfileId；generate_image 未传 modelId 时用它。 */
     const val aiDefaultImageModelId = "aiDefaultImageModelId"
     /** 阅读悬浮菜单里显示的技能 id，逗号分隔。null=未配置(显示全部启用技能)。 */

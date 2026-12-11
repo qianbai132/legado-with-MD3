@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.JsonObject
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.AiArtifact
 import io.legado.app.data.entities.AiChatConversation
 import io.legado.app.help.config.AppConfigStore
@@ -963,7 +964,10 @@ class AiChatViewModel(
         while (true) {
             val toolCalls = toolTrace.pendingToolCalls()
             if (toolCalls.isEmpty()) return false
-            if (toolCalls.any { generationUseCase.requiresConfirmation(it.name) }) {
+            // 自动批准开关（默认开）：开启时写类工具不再弹确认，工具链一口气跑完；
+            // 关闭时维持逐条确认流程。此处是确认的唯一闸门，工具执行层无二次确认。
+            val autoApproveTools = AppConfigStore.getBoolean(PreferKey.aiAutoApproveTools) ?: true
+            if (!autoApproveTools && toolCalls.any { generationUseCase.requiresConfirmation(it.name) }) {
                 pendingToolRun = PendingToolRun(
                     conversationId = conversationId,
                     request = currentRequest,

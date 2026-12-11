@@ -4240,4 +4240,11 @@
     <string name="ai_agent_workspace_desc2">这是 AI 智能体的文件沙箱：AI 用文件工具在这里创建和编辑文件，每次改动前会自动备份到「备份文件」。</string>
     <string name="ai_agent_workspace_image">图片预览</string>
     <string name="ai_agent_workspace_binary">二进制文件，无法以文本预览</string>
+    <string name="ai_tools_skills_group">工具与技能</string>
+    <string name="ai_tools_skills_group_hint">管理工具与技能</string>
+    <string name="ai_tools_skills_group_hint_desc">点击展开或收起工具组与技能列表</string>
+    <string name="expand_or_collapse">展开或收起</string>
+    <string name="ai_agent_permission">智能体权限</string>
+    <string name="ai_auto_approve_tools">自动批准工具操作</string>
+    <string name="ai_auto_approve_tools_desc">开启后，写类操作（创建/修改书源、保存笔记、编辑沙箱文件等）不再逐条弹确认，后台生成不被打断；关闭则每次操作仍需你确认。</string>
 </resources>

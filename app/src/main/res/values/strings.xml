@@ -4240,4 +4240,11 @@ Once enabled, selection-to-image and the image tool will use this provider.</str
     <string name="ai_agent_workspace_desc2">This is the agent file sandbox: the AI creates and edits files here with file tools, and automatically backs up every change to "Backups".</string>
     <string name="ai_agent_workspace_image">Image preview</string>
     <string name="ai_agent_workspace_binary">Binary file, cannot preview as text</string>
+    <string name="ai_tools_skills_group">Tools &amp; Skills</string>
+    <string name="ai_tools_skills_group_hint">Manage tools and skills</string>
+    <string name="ai_tools_skills_group_hint_desc">Tap to expand or collapse the tool groups and skills list</string>
+    <string name="expand_or_collapse">Expand or collapse</string>
+    <string name="ai_agent_permission">Agent permissions</string>
+    <string name="ai_auto_approve_tools">Auto-approve tool actions</string>
+    <string name="ai_auto_approve_tools_desc">When on, write actions (create/update book sources, save notes, edit sandbox files, etc.) run immediately without asking for confirmation each time, so background generation is not interrupted. Turn off to confirm each action.</string>
 </resources>
