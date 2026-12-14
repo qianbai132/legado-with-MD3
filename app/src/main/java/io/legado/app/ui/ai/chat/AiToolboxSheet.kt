@@ -135,6 +135,7 @@ private fun AiToolGroup.labelRes(): Int = when (this) {
     AiToolGroup.Reading -> R.string.ai_tool_group_reading
     AiToolGroup.Knowledge -> R.string.ai_tool_group_knowledge
     AiToolGroup.Writeback -> R.string.ai_tool_group_writeback
+    AiToolGroup.Workspace -> R.string.ai_tool_group_workspace
     AiToolGroup.Memory -> R.string.ai_tool_group_memory
     AiToolGroup.Skill -> R.string.ai_tool_group_skill
     AiToolGroup.BookSource -> R.string.ai_tool_group_source
@@ -145,6 +146,7 @@ private fun AiToolGroup.descRes(): Int = when (this) {
     AiToolGroup.Reading -> R.string.ai_tool_group_reading_desc
     AiToolGroup.Knowledge -> R.string.ai_tool_group_knowledge_desc
     AiToolGroup.Writeback -> R.string.ai_tool_group_writeback_desc
+    AiToolGroup.Workspace -> R.string.ai_tool_group_workspace_desc
     AiToolGroup.Memory -> R.string.ai_tool_group_memory_desc
     AiToolGroup.Skill -> R.string.ai_tool_group_skill_desc
     AiToolGroup.BookSource -> R.string.ai_tool_group_source_desc

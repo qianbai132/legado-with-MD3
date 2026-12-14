@@ -152,6 +152,17 @@ class AiToolRepository(
             TOOL_WS_DELETE_FILE -> AiWorkspaceToolKit.deleteFile(args)
             TOOL_WS_LIST_BACKUPS -> AiWorkspaceToolKit.listBackups(args)
             TOOL_WS_RESTORE_BACKUP -> AiWorkspaceToolKit.restoreBackup(args)
+            TOOL_WS_READ_LINES -> AiWorkspaceToolKit.readLines(args)
+            TOOL_WS_READ_MATCHES -> AiWorkspaceToolKit.readMatches(args)
+            TOOL_WS_SAVE_INPUT_FILE -> AiWorkspaceToolKit.saveInputFile(args)
+            TOOL_WS_EDIT_FILE -> AiWorkspaceToolKit.editFile(args)
+            TOOL_WS_EDIT_LINES -> AiWorkspaceToolKit.editLines(args)
+            TOOL_WS_DIFF_FILE -> AiWorkspaceToolKit.diffFile(args)
+            TOOL_WS_CREATE_BACKUP -> AiWorkspaceToolKit.createBackup(args)
+            TOOL_WS_CREATE_BOOK_SOURCE_FILE -> AiWorkspaceToolKit.createBookSourceFile(args)
+            TOOL_WS_IMPORT_BOOK_SOURCE -> AiWorkspaceToolKit.importBookSource(args)
+            TOOL_WS_APPLY_BOOK_SOURCE -> AiWorkspaceToolKit.applyBookSource(args)
+            TOOL_WS_DEBUG_BOOK_SOURCE -> AiWorkspaceToolKit.debugBookSource(args)
             TOOL_WB_LIST -> listWorldBooks(args)
             TOOL_WB_UPSERT -> upsertWorldBook(args)
             TOOL_WB_DELETE -> deleteWorldBook(args)
@@ -1589,6 +1600,17 @@ class AiToolRepository(
         const val TOOL_WS_DELETE_FILE = "workspace_delete_file"
         const val TOOL_WS_LIST_BACKUPS = "workspace_list_backups"
         const val TOOL_WS_RESTORE_BACKUP = "workspace_restore_backup"
+        const val TOOL_WS_READ_LINES = "workspace_read_lines"
+        const val TOOL_WS_READ_MATCHES = "workspace_read_matches"
+        const val TOOL_WS_SAVE_INPUT_FILE = "workspace_save_input_file"
+        const val TOOL_WS_EDIT_FILE = "workspace_edit_file"
+        const val TOOL_WS_EDIT_LINES = "workspace_edit_lines"
+        const val TOOL_WS_DIFF_FILE = "workspace_diff_file"
+        const val TOOL_WS_CREATE_BACKUP = "workspace_create_backup"
+        const val TOOL_WS_CREATE_BOOK_SOURCE_FILE = "workspace_create_book_source_file"
+        const val TOOL_WS_IMPORT_BOOK_SOURCE = "workspace_import_book_source"
+        const val TOOL_WS_APPLY_BOOK_SOURCE = "workspace_apply_book_source"
+        const val TOOL_WS_DEBUG_BOOK_SOURCE = "workspace_debug_book_source"
         // 世界书工具
         const val TOOL_WB_LIST = "list_world_books"
         const val TOOL_WB_UPSERT = "upsert_world_book"
@@ -1636,16 +1658,27 @@ class AiToolRepository(
             TOOL_WEB_SEARCH to AiToolGroup.BookSource,
             TOOL_SEARCH_WITH_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_DEBUG_BOOK_SOURCE to AiToolGroup.BookSource,
-            TOOL_WS_LIST_FILES to AiToolGroup.Writeback,
-            TOOL_WS_READ_FILE to AiToolGroup.Writeback,
-            TOOL_WS_SEARCH_FILES to AiToolGroup.Writeback,
-            TOOL_WS_WRITE_FILE to AiToolGroup.Writeback,
-            TOOL_WS_REPLACE_TEXT to AiToolGroup.Writeback,
-            TOOL_WS_REPLACE_REGEX to AiToolGroup.Writeback,
-            TOOL_WS_INSERT_TEXT to AiToolGroup.Writeback,
-            TOOL_WS_DELETE_FILE to AiToolGroup.Writeback,
-            TOOL_WS_LIST_BACKUPS to AiToolGroup.Writeback,
-            TOOL_WS_RESTORE_BACKUP to AiToolGroup.Writeback,
+            TOOL_WS_LIST_FILES to AiToolGroup.Workspace,
+            TOOL_WS_READ_FILE to AiToolGroup.Workspace,
+            TOOL_WS_SEARCH_FILES to AiToolGroup.Workspace,
+            TOOL_WS_WRITE_FILE to AiToolGroup.Workspace,
+            TOOL_WS_REPLACE_TEXT to AiToolGroup.Workspace,
+            TOOL_WS_REPLACE_REGEX to AiToolGroup.Workspace,
+            TOOL_WS_INSERT_TEXT to AiToolGroup.Workspace,
+            TOOL_WS_DELETE_FILE to AiToolGroup.Workspace,
+            TOOL_WS_LIST_BACKUPS to AiToolGroup.Workspace,
+            TOOL_WS_RESTORE_BACKUP to AiToolGroup.Workspace,
+            TOOL_WS_READ_LINES to AiToolGroup.Workspace,
+            TOOL_WS_READ_MATCHES to AiToolGroup.Workspace,
+            TOOL_WS_SAVE_INPUT_FILE to AiToolGroup.Workspace,
+            TOOL_WS_EDIT_FILE to AiToolGroup.Workspace,
+            TOOL_WS_EDIT_LINES to AiToolGroup.Workspace,
+            TOOL_WS_DIFF_FILE to AiToolGroup.Workspace,
+            TOOL_WS_CREATE_BACKUP to AiToolGroup.Workspace,
+            TOOL_WS_CREATE_BOOK_SOURCE_FILE to AiToolGroup.Workspace,
+            TOOL_WS_IMPORT_BOOK_SOURCE to AiToolGroup.Workspace,
+            TOOL_WS_APPLY_BOOK_SOURCE to AiToolGroup.Workspace,
+            TOOL_WS_DEBUG_BOOK_SOURCE to AiToolGroup.Workspace,
             TOOL_WB_LIST to AiToolGroup.Knowledge,
             TOOL_WB_UPSERT to AiToolGroup.Writeback,
             TOOL_WB_DELETE to AiToolGroup.Writeback,
@@ -1677,6 +1710,12 @@ class AiToolRepository(
             TOOL_WS_INSERT_TEXT,
             TOOL_WS_DELETE_FILE,
             TOOL_WS_RESTORE_BACKUP,
+            TOOL_WS_SAVE_INPUT_FILE,
+            TOOL_WS_EDIT_FILE,
+            TOOL_WS_EDIT_LINES,
+            TOOL_WS_CREATE_BACKUP,
+            TOOL_WS_CREATE_BOOK_SOURCE_FILE,
+            TOOL_WS_APPLY_BOOK_SOURCE,
             TOOL_WB_UPSERT,
             TOOL_WB_DELETE,
             TOOL_WB_UPSERT_ENTRY,
@@ -2122,6 +2161,131 @@ class AiToolRepository(
                 inputSchema = objectSchema(
                     "name" to stringSchema("Exact backup name from workspace_list_backups."),
                     "target" to stringSchema("Relative destination path to restore the backup to.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_READ_LINES,
+                description = "Read a numbered line range from one workspace file. Prefer this over workspace_read_file for files longer than 20000 characters, and always read before workspace_edit_lines so line numbers are current.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "startLine" to intSchema("1-based first line. Defaults to 1."),
+                    "endLine" to intSchema("1-based last line, inclusive. Omit to use startLine + maxLines - 1."),
+                    "maxLines" to intSchema("Lines returned when endLine is omitted. Defaults to 120, max 500.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_READ_MATCHES,
+                description = "Read regex matches from one workspace file, with 1-based line/column, capture groups and surrounding context. Use this to verify exact targets before a regex edit.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "pattern" to stringSchema("Regex pattern (Kotlin/Java syntax)."),
+                    "flags" to stringSchema("Regex flags: i=ignore case, m=multiline, s=dot matches newline."),
+                    "contextLines" to intSchema("Context lines around each match. Defaults to 2, max 10."),
+                    "maxMatches" to intSchema("Maximum matches returned. Defaults to 50, max 200.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_SAVE_INPUT_FILE,
+                description = "Save text you were given into the workspace as a file, so it can be read by line, regex-searched and edited in later steps. If path is omitted, a timestamped name under inputs/ is generated.",
+                inputSchema = objectSchema(
+                    "content" to stringSchema("The text to save."),
+                    "path" to stringSchema("Optional target relative path. Omit to auto-generate under inputs/."),
+                    "name" to stringSchema("Friendly name used when path is omitted. Defaults to input."),
+                    "extension" to stringSchema("File extension used when path is omitted. Defaults to txt.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_EDIT_FILE,
+                description = "Apply several literal or regex replacements to one workspace file in a single call. Every operation is validated first; if any of them fails the file is NOT written. Prefer workspace_replace_text for a single exact change and workspace_edit_lines when line numbers are known.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "replacements" to mapOf(
+                        "type" to "array",
+                        "description" to "Ordered edit operations. Each item is applied to the result of the previous one.",
+                        "items" to mapOf(
+                            "type" to "object",
+                            "properties" to mapOf(
+                                "type" to stringSchema("literal replaces an exact string; regex uses pattern/replacement. Defaults to literal."),
+                                "oldText" to stringSchema("Exact text to replace when type=literal."),
+                                "newText" to stringSchema("Replacement text when type=literal."),
+                                "pattern" to stringSchema("Regex pattern when type=regex."),
+                                "replacement" to stringSchema("Regex replacement when type=regex. Python-style \\1 and \\g<name> are converted automatically."),
+                                "flags" to stringSchema("Regex flags: i, m, s."),
+                                "expectMatches" to intSchema("Expected match count; the whole edit is rejected if it differs. Defaults to 1, pass 0 to skip the check.")
+                            ),
+                            "additionalProperties" to false
+                        )
+                    )
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_EDIT_LINES,
+                description = "Replace a 1-based inclusive line range in one workspace file. Only use after workspace_read_lines or workspace_read_matches returned stable line numbers. Pass expectedText to prevent stale-line edits. startLine = line count + 1 appends at the end; an empty replacement deletes the range.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "startLine" to intSchema("1-based first line to replace. Use line count + 1 to append at the end."),
+                    "endLine" to intSchema("1-based last line to replace, inclusive. Defaults to startLine."),
+                    "expectedText" to stringSchema("Optional exact current text of the selected lines; the edit is rejected if it does not match."),
+                    "replacement" to stringSchema("Replacement text for the whole range. Empty string deletes the range.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_DIFF_FILE,
+                description = "Show a unified diff of one workspace file against a backup. Omit backupId to compare with the most recent backup of that path. Use expectedContains / expectedNotContains / expectedRegex to check that an edit actually took effect instead of re-reading the file.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path."),
+                    "backupId" to stringSchema("Backup name returned by a write/edit/restore tool. Omit to use the latest backup of this path."),
+                    "beforeContent" to stringSchema("Optional explicit before text, used when no backup exists."),
+                    "contextLines" to intSchema("Context lines around the changed block. Defaults to 3, max 20."),
+                    "maxChars" to intSchema("Maximum diff characters. Defaults to 12000."),
+                    "expectedContains" to stringSchema("Optional text that must exist in the current file."),
+                    "expectedNotContains" to stringSchema("Optional text that must not exist in the current file."),
+                    "expectedRegex" to stringSchema("Optional regex that must match the current file."),
+                    "expectedRegexFlags" to stringSchema("Regex flags for expectedRegex: i, m, s.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_CREATE_BACKUP,
+                description = "Explicitly snapshot an existing workspace file before a risky edit or before applying a book source. Returns the backupId accepted by workspace_restore_backup and workspace_diff_file.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Relative file path to back up.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_CREATE_BOOK_SOURCE_FILE,
+                description = "Create a Legado book source JSON file inside the workspace without saving it to the book source database. Pass sourceJson for a full source, or bookSourceUrl plus optional metadata for a minimal one. This is the first step of the workspace book-source workflow: create file -> edit -> debug -> apply.",
+                inputSchema = objectSchema(
+                    "sourceJson" to stringSchema("Full BookSource JSON text. Takes precedence over the single-field parameters."),
+                    "path" to stringSchema("Optional target file path. Defaults to book_sources/<name>.json."),
+                    "bookSourceUrl" to stringSchema("Book source URL, used when sourceJson is omitted."),
+                    "bookSourceName" to stringSchema("Book source name, used when sourceJson is omitted."),
+                    "bookSourceGroup" to stringSchema("Book source group."),
+                    "searchUrl" to stringSchema("Search URL rule, used when sourceJson is omitted.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_IMPORT_BOOK_SOURCE,
+                description = "Export an existing book source from the local database into the workspace as JSON (database -> file). Use this to inspect or rewrite a source that is already installed.",
+                inputSchema = objectSchema(
+                    "bookSourceUrl" to stringSchema("Exact book source URL to export."),
+                    "searchKey" to stringSchema("Fallback: search installed sources by name or URL and take the first hit."),
+                    "path" to stringSchema("Optional target file path. Defaults to book_sources/<name>.json.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_APPLY_BOOK_SOURCE,
+                description = "Parse a book source JSON file from the workspace and save it into the local book source database (file -> database). The previous database version, if any, is exported to book_sources/db_backups/ first. Only call this after workspace_debug_book_source succeeded.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Workspace path of the source JSON file.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_WS_DEBUG_BOOK_SOURCE,
+                description = "Run the native book source debug flow against a workspace source JSON file and return the collected logs. Fails immediately if another debug session (including the one in the UI) is already running.",
+                inputSchema = objectSchema(
+                    "path" to stringSchema("Workspace path of the source JSON file."),
+                    "key" to stringSchema("Search keyword to debug with. Defaults to the source's checkKeyWord, then '我的'."),
+                    "timeoutMs" to intSchema("Debug timeout in milliseconds. Defaults to 45000, range 10000-90000.")
                 )
             ),
             AiToolDefinition(

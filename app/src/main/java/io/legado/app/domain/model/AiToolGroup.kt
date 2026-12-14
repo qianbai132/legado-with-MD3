@@ -10,6 +10,9 @@ enum class AiToolGroup(val key: String) {
     Reading("reading"),
     Knowledge("knowledge"),
     Writeback("writeback"),
+
+    /** AI 工作区文件工具（读写/行编辑/diff/备份/书源文件流）。 */
+    Workspace("workspace"),
     Memory("memory"),
     Skill("skill"),
     BookSource("source");
