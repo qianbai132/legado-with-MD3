@@ -717,7 +717,8 @@ object AiWorkspaceToolKit {
         }
         var source = if (url.isNotBlank()) appDb.bookSourceDao.getBookSource(url) else null
         if (source == null && searchKey.isNotBlank()) {
-            val hit = appDb.bookSourceDao.flowSearch(searchKey).first().firstOrNull()
+            // flowSearch 是 Flow，需要在协程里取第一条；工具本身在 IO 线程上执行。
+            val hit = runBlocking { appDb.bookSourceDao.flowSearch(searchKey).first() }.firstOrNull()
             if (hit != null) source = appDb.bookSourceDao.getBookSource(hit.bookSourceUrl)
         }
         if (source == null) return err("Book source not found: ${url.ifBlank { searchKey }}")
