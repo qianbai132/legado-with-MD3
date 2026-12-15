@@ -150,6 +150,14 @@ object AiWorkspaceToolKit {
         var i = 0
         while (i < raw.length) {
             val c = raw[i]
+            // 字面 $ 在 Kotlin replacement 里是组引用前缀：模型若写 Python 风格的 $100
+            // 这类普通文本，必须转义成 \$，否则 Regex.replace 会当成组引用导致错乱或异常。
+            // 由 \1 / \g<name> 转换出来的 $ 走下面分支，不受这里影响。
+            if (c == '$') {
+                sb.append('\\').append('$')
+                i++
+                continue
+            }
             if (c == '\\' && i + 1 < raw.length) {
                 val n = raw[i + 1]
                 when {
@@ -445,8 +453,13 @@ object AiWorkspaceToolKit {
         if (start > lines.size + 1) {
             return err("startLine $start is beyond the end of file (${lines.size} lines).")
         }
-        val end = args.int("endLine", start).coerceAtLeast(start)
-        if (end > lines.size) return err("endLine $end is beyond the end of file (${lines.size} lines).")
+        // startLine == lineCount + 1 表示在文末追加：此时 endLine 无意义，
+        // 不能让它触发越界校验（原实现里 end 默认等于 start，追加会被直接判为越界而报错）。
+        val appendMode = start > lines.size
+        val end = if (appendMode) start else args.int("endLine", start).coerceAtLeast(start)
+        if (!appendMode && end > lines.size) {
+            return err("endLine $end is beyond the end of file (${lines.size} lines).")
+        }
         val expected = args.str("expectedText")
         if (expected.isNotEmpty()) {
             val actual = if (start > lines.size) "" else lines.subList(start - 1, end).joinToString("\n")
@@ -695,10 +708,12 @@ object AiWorkspaceToolKit {
         val source = runCatching { GSON.fromJson(rawJson, BookSource::class.java) }.getOrNull()
             ?: return err("sourceJson is not a valid BookSource JSON.")
         if (source.bookSourceUrl.isBlank()) return err("bookSourceUrl must not be empty.")
+        val json = GSON.toJson(source)
+        checkWritable(json)?.let { return err(it) }
         val file = resolve(args.str("path").ifBlank { bookSourcePathOf(source) })
         backupFile(file)
         file.parentFile?.mkdirs()
-        file.writeText(GSON.toJson(source), Charsets.UTF_8)
+        file.writeText(json, Charsets.UTF_8)
         ok(
             "path" to rel(file),
             "bookSourceUrl" to source.bookSourceUrl,
@@ -722,10 +737,12 @@ object AiWorkspaceToolKit {
             if (hit != null) source = appDb.bookSourceDao.getBookSource(hit.bookSourceUrl)
         }
         if (source == null) return err("Book source not found: ${url.ifBlank { searchKey }}")
+        val json = GSON.toJson(source)
+        checkWritable(json)?.let { return err(it) }
         val file = resolve(args.str("path").ifBlank { bookSourcePathOf(source) })
         backupFile(file)
         file.parentFile?.mkdirs()
-        file.writeText(GSON.toJson(source), Charsets.UTF_8)
+        file.writeText(json, Charsets.UTF_8)
         ok(
             "path" to rel(file),
             "bookSourceUrl" to source.bookSourceUrl,
