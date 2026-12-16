@@ -539,6 +539,9 @@ object ReadMenuBlurStyle {
     const val Progressive = 1
 }
 
+/** 内置浏览器是否屏蔽广告资源，默认开启。 */
+const val browserAdBlock = "browserAdBlock"
+
 object ReadAloudBgMode {
     const val Solid = 0
     const val Blur = 1
