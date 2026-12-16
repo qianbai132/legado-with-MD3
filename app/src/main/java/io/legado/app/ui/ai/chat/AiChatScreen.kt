@@ -346,15 +346,8 @@ fun AiChatScreen(
                 ) {
                     if (state.messages.isEmpty() && state.streamingMessage == null) {
                         item {
-                            val ctx = state.readingContext
-                            if (ctx != null) {
-                                ReadingAgentWelcome(
-                                    context = ctx,
-                                    onPrompt = { onIntent(AiChatIntent.SendMessage(it)) },
-                                )
-                            } else {
-                                EmptyChatHint()
-                            }
+                            // 阅读智能体欢迎区快捷卡片已按用户要求移除，统一显示空态提示。
+                            EmptyChatHint()
                         }
                     }
                     items(state.messages, key = { it.id }) { message ->
