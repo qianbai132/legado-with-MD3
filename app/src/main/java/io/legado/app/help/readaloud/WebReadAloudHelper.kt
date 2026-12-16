@@ -13,8 +13,8 @@ import io.legado.app.help.book.BookContent
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.reader.ReaderChapterInput
 import io.legado.app.service.readaloud.ReadAloudBookSession
+import io.legado.app.constant.AppLog
 import io.legado.app.utils.GSON
-import io.legado.app.utils.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
