@@ -139,6 +139,7 @@ private fun AiToolGroup.labelRes(): Int = when (this) {
     AiToolGroup.Memory -> R.string.ai_tool_group_memory
     AiToolGroup.Skill -> R.string.ai_tool_group_skill
     AiToolGroup.BookSource -> R.string.ai_tool_group_source
+    AiToolGroup.Settings -> R.string.ai_tool_group_settings
 }
 
 /** 工具分组的说明。 */
@@ -150,6 +151,7 @@ private fun AiToolGroup.descRes(): Int = when (this) {
     AiToolGroup.Memory -> R.string.ai_tool_group_memory_desc
     AiToolGroup.Skill -> R.string.ai_tool_group_skill_desc
     AiToolGroup.BookSource -> R.string.ai_tool_group_source_desc
+    AiToolGroup.Settings -> R.string.ai_tool_group_settings_desc
 }
 
 /**
@@ -163,7 +165,6 @@ private fun AiToolGroup.descRes(): Int = when (this) {
 fun AiQuickActionsBar(
     enabled: Boolean,
     onSendPrompt: (String) -> Unit,
-    onOpenWorkspace: () -> Unit,
     onOpenToolbox: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -171,7 +172,6 @@ fun AiQuickActionsBar(
     var inputText by remember { mutableStateOf("") }
     val context = LocalContext.current
     // 提示词模板在 Composable 作用域预先取好，供非 Composable 的点击 lambda 使用。
-    val summaryPrompt = stringResource(R.string.ai_quick_action_summary_prompt, "当前章节")
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -214,46 +214,6 @@ fun AiQuickActionsBar(
                 inputText = ""
                 pendingInput = QuickInputKind.Image
             }
-            QuickChip(
-                label = stringResource(R.string.ai_quick_action_summary),
-                icon = Icons.Default.AutoStories,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            ) {
-                onSendPrompt(summaryPrompt)
-            }
-            QuickChip(
-                label = stringResource(R.string.ai_quick_action_workspace),
-                icon = Icons.Default.FolderOpen,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            ) { onOpenWorkspace() }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            QuickChip(
-                label = stringResource(R.string.ai_quick_action_translate),
-                icon = Icons.Default.Translate,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            ) {
-                inputText = ""
-                pendingInput = QuickInputKind.Translate
-            }
-            QuickChip(
-                label = stringResource(R.string.ai_quick_action_continue),
-                icon = Icons.Default.EditNote,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            ) {
-                inputText = ""
-                pendingInput = QuickInputKind.Continue
-            }
-            Spacer(Modifier.weight(1f))
         }
 
         // 收集关键词/文本的小面板，避免在快捷按钮上堆叠过多输入框。
