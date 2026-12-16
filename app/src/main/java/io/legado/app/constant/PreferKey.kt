@@ -526,12 +526,16 @@ object PreferKey {
     const val eyeProtectionSchedule = "eyeProtectionSchedule"
     const val eyeProtectionStartTime = "eyeProtectionStartTime"
     const val eyeProtectionEndTime = "eyeProtectionEndTime"
+
+    /** 内置浏览器是否屏蔽广告资源，默认开启。 */
+    const val browserAdBlock = "browserAdBlock"
 }
 
 object ReadMenuBlurMode {
     const val None = 0
     const val LiquidGlass = 1
     const val Haze = 2
+
 }
 
 object ReadMenuBlurStyle {
@@ -539,8 +543,6 @@ object ReadMenuBlurStyle {
     const val Progressive = 1
 }
 
-/** 内置浏览器是否屏蔽广告资源，默认开启。 */
-const val browserAdBlock = "browserAdBlock"
 
 object ReadAloudBgMode {
     const val Solid = 0
