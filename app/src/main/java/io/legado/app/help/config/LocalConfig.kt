@@ -176,6 +176,13 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
             putBoolean("deleteBookOriginal", value)
         }
 
+    /** 内置浏览器广告屏蔽开关，默认开启。 */
+    var browserAdBlock: Boolean
+        get() = getBoolean(PreferKey.browserAdBlock, true)
+        set(value) {
+            putBoolean(PreferKey.browserAdBlock, value)
+        }
+
     /** 上次已通知过的更新版本 tag，避免每次启动都弹同一个版本的更新弹窗。 */
     var notifiedUpdateTag: String?
         get() = getString("notifiedUpdateTag", null)
