@@ -46,14 +46,14 @@ object WebReadAloudHelper {
      * 用指定云音色朗读一段纯文本。
      *
      * @param text    网页正文纯文本（Jsoup 提取后）
-     * @param title   网页标题，作为伪章节标题朗读取名
+     * @param pageTitle 网页标题，作为伪章节标题朗读取名
      * @param voice   用户选中的云音色
      * @param pageUrl 网页地址，仅用来生成稳定的伪 bookUrl
      */
     fun startReadAloud(
         context: Context,
         text: String,
-        title: String,
+        pageTitle: String,
         voice: ReadAloudVoice,
         pageUrl: String,
     ) {
@@ -71,20 +71,18 @@ object WebReadAloudHelper {
         )
 
         val pseudoBookUrl = "webpage:$pageUrl"
-        val pseudoBook = Book().apply {
-            bookUrl = pseudoBookUrl
-            name = title.ifBlank { "网页朗读" }
-            origin = BookType.localTag
-            originName = "网页"
-            setTtsEngine(engineValue)
-        }
-        val chapterTitle = title
-        val chapter = BookChapter().apply {
-            url = pseudoBookUrl
-            this.bookUrl = pseudoBookUrl
-            title = chapterTitle
-            index = 0
-        }
+        val pseudoBook = Book(
+            bookUrl = pseudoBookUrl,
+            name = pageTitle.ifBlank { "网页朗读" },
+            origin = BookType.localTag,
+            originName = "网页",
+        ).also { it.setTtsEngine(engineValue) }
+        val chapter = BookChapter(
+            url = pseudoBookUrl,
+            title = pageTitle,
+            bookUrl = pseudoBookUrl,
+            index = 0,
+        )
         val paragraphs = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val content = BookContent(
             sameTitleRemoved = false,
@@ -93,13 +91,13 @@ object WebReadAloudHelper {
         )
         val source = ReaderChapterSourceParser.parse(
             chapterIndex = 0,
-            title = title,
+            title = pageTitle,
             paragraphs = paragraphs,
             includeTitle = false,
             adaptSpecialStyle = false,
         )
         val input = ReaderChapterInput(
-            pseudoBook, null, chapter, title, content, source,
+            pseudoBook, null, chapter, pageTitle, content, source,
             content.hashCode(), 0, source.hashCode(), 0, 0,
         )
         val pagination = ReaderChapterPaginationSnapshot(
