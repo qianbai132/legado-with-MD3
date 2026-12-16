@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.SnackbarHost
@@ -29,20 +30,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
 import io.legado.app.constant.AppConst
+import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.handleRenderProcessGone
 import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.model.Download
 import io.legado.app.ui.association.OnLineImportActivity
+import io.legado.app.ui.book.readaloud.ReadAloudVoiceSheet
+import io.legado.app.ui.book.readaloud.player.ReadAloudVoiceItemUi
 import io.legado.app.ui.rss.read.VisibleWebViewCompose
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.modalBottomSheet.OptionCard
@@ -53,6 +59,10 @@ import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.sendToClip
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.launch
+import org.apache.commons.text.StringEscapeUtils
+import org.jsoup.Jsoup
 import java.net.URLDecoder
 import android.webkit.CookieManager as AndroidCookieManager
 
@@ -73,11 +83,18 @@ fun WebViewRouteScreen(
     var pageTitle by remember { mutableStateOf<String?>(null) }
     var imageUrlToSave by remember { mutableStateOf<String?>(null) }
     var pendingDownload by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // 朗读本页：云音色选择面板
+    var showReadAloudVoiceSheet by remember { mutableStateOf(false) }
+    val cloudVoiceItems = remember { mutableStateListOf<ReadAloudVoiceItemUi>() }
+    var cloudVoices by remember { mutableStateOf<List<ReadAloudVoice>>(emptyList()) }
+    var selectedCloudVoice by remember { mutableStateOf<ReadAloudVoice?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val readAloudScope = rememberCoroutineScope()
     val loadingText = stringResource(R.string.loading)
     val refreshDescription = stringResource(R.string.refresh)
     val openInBrowserDescription = stringResource(R.string.open_in_browser)
     val copyUrlDescription = stringResource(R.string.copy_url)
+    val readAloudDescription = stringResource(R.string.read_aloud_this_page)
     val confirmDescription = stringResource(R.string.ok)
     val selectOperationTitle = stringResource(R.string.select_operation)
     val saveActionText = stringResource(R.string.action_save)
@@ -128,6 +145,32 @@ fun WebViewRouteScreen(
                 },
                 navigationIcon = { TopBarNavigationButton(onClick = ::handleBack) },
                 actions = {
+                    TopBarActionButton(
+                        onClick = {
+                            viewModel.loadCloudVoices { voices ->
+                                cloudVoices = voices
+                                cloudVoiceItems.clear()
+                                cloudVoiceItems.addAll(voices.map { voice ->
+                                    ReadAloudVoiceItemUi(
+                                        id = voice.id,
+                                        name = voice.displayName.ifBlank { voice.speakerId },
+                                        engineType = voice.engineType,
+                                        engineId = voice.engineId,
+                                        engineName = "云端 TTS",
+                                        isSelected = selectedCloudVoice?.id == voice.id,
+                                    )
+                                })
+                                showReadAloudVoiceSheet = cloudVoiceItems.isNotEmpty()
+                                if (cloudVoiceItems.isEmpty()) {
+                                    readAloudScope.launch {
+                                        snackbarHostState.showSnackbar("还没有可用的云 TTS 音色，请先在朗读设置里添加")
+                                    }
+                                }
+                            }
+                        },
+                        imageVector = Icons.Default.RecordVoiceOver,
+                        contentDescription = readAloudDescription,
+                    )
                     TopBarActionButton(
                         onClick = { webView?.reload() },
                         imageVector = Icons.Default.Refresh,
@@ -240,6 +283,7 @@ fun WebViewRouteScreen(
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
+                                    viewModel.webCurrentUrl = url
                                     pageTitle = view.title
                                         ?.takeIf { it.isNotBlank() && it != url && it != view.url }
                                     AndroidCookieManager.getInstance().getCookie(url)
@@ -324,6 +368,34 @@ fun WebViewRouteScreen(
             },
         )
     }
+    ReadAloudVoiceSheet(
+        show = showReadAloudVoiceSheet,
+        voices = cloudVoiceItems.toImmutableList(),
+        onDismissRequest = { showReadAloudVoiceSheet = false },
+        onSelectVoice = { voiceId ->
+            selectedCloudVoice = cloudVoices.firstOrNull { it.id == voiceId }
+            val voice = selectedCloudVoice
+            val currentWebView = webView
+            if (voice == null || currentWebView == null) {
+                readAloudScope.launch { snackbarHostState.showSnackbar("朗读未启动，请重试") }
+            } else {
+                currentWebView.evaluateJavascript("document.documentElement.outerHTML") { raw ->
+                    val html = StringEscapeUtils.unescapeJson(raw)
+                        .replace("^\"|\"$".toRegex(), "")
+                    val text = runCatching { Jsoup.parse(html).text() }.getOrDefault("")
+                    val pageName = pageTitle ?: currentWebView.title ?: "网页"
+                    if (text.isBlank()) {
+                        readAloudScope.launch { snackbarHostState.showSnackbar("没有可朗读的正文") }
+                    } else {
+                        viewModel.readPageAloud(text, pageName, voice)
+                        readAloudScope.launch {
+                            snackbarHostState.showSnackbar("开始朗读本页：${voice.displayName}")
+                        }
+                    }
+                }
+            }
+        },
+    )
     val download = pendingDownload
     LaunchedEffect(download) {
         download ?: return@LaunchedEffect
