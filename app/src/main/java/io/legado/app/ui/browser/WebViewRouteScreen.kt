@@ -8,6 +8,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -36,11 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.domain.model.readaloud.ReadAloudVoice
+import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.handleRenderProcessGone
@@ -59,10 +63,12 @@ import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.sendToClip
+import io.legado.app.utils.toastOnUi
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import org.apache.commons.text.StringEscapeUtils
 import org.jsoup.Jsoup
+import java.io.ByteArrayInputStream
 import java.net.URLDecoder
 import android.webkit.CookieManager as AndroidCookieManager
 
@@ -88,6 +94,8 @@ fun WebViewRouteScreen(
     val cloudVoiceItems = remember { mutableStateListOf<ReadAloudVoiceItemUi>() }
     var cloudVoices by remember { mutableStateOf<List<ReadAloudVoice>>(emptyList()) }
     var selectedCloudVoice by remember { mutableStateOf<ReadAloudVoice?>(null) }
+    // 广告屏蔽开关（持久化到 LocalConfig）
+    var adBlockEnabled by remember { mutableStateOf(LocalConfig.browserAdBlock) }
     val snackbarHostState = remember { SnackbarHostState() }
     val readAloudScope = rememberCoroutineScope()
     val loadingText = stringResource(R.string.loading)
@@ -95,6 +103,9 @@ fun WebViewRouteScreen(
     val openInBrowserDescription = stringResource(R.string.open_in_browser)
     val copyUrlDescription = stringResource(R.string.copy_url)
     val readAloudDescription = stringResource(R.string.read_aloud_this_page)
+    val adBlockOnText = stringResource(R.string.ad_block_on)
+    val adBlockOffText = stringResource(R.string.ad_block_off)
+    val adBlockDescription = if (adBlockEnabled) adBlockOnText else adBlockOffText
     val confirmDescription = stringResource(R.string.ok)
     val selectOperationTitle = stringResource(R.string.select_operation)
     val saveActionText = stringResource(R.string.action_save)
@@ -145,6 +156,19 @@ fun WebViewRouteScreen(
                 },
                 navigationIcon = { TopBarNavigationButton(onClick = ::handleBack) },
                 actions = {
+                    TopBarActionButton(
+                        onClick = {
+                            adBlockEnabled = !adBlockEnabled
+                            LocalConfig.browserAdBlock = adBlockEnabled
+                            context.toastOnUi(
+                                if (adBlockEnabled) adBlockOnText else adBlockOffText
+                            )
+                            webView?.reload()
+                        },
+                        imageVector = Icons.Default.Block,
+                        contentDescription = adBlockDescription,
+                        modifier = Modifier.alpha(if (adBlockEnabled) 1f else 0.4f),
+                    )
                     TopBarActionButton(
                         onClick = {
                             viewModel.loadCloudVoices { voices ->
@@ -236,6 +260,19 @@ fun WebViewRouteScreen(
                                 setAcceptThirdPartyCookies(currentWebView, true)
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): WebResourceResponse? {
+                                    if (!LocalConfig.browserAdBlock || request.isForMainFrame) return null
+                                    return if (isAdResource(request.url)) {
+                                        WebResourceResponse(
+                                            "text/plain", "UTF-8",
+                                            ByteArrayInputStream(byteArrayOf()),
+                                        )
+                                    } else null
+                                }
+
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView,
                                     request: WebResourceRequest
@@ -379,10 +416,22 @@ fun WebViewRouteScreen(
             if (voice == null || currentWebView == null) {
                 readAloudScope.launch { snackbarHostState.showSnackbar("朗读未启动，请重试") }
             } else {
-                currentWebView.evaluateJavascript("document.documentElement.outerHTML") { raw ->
-                    val html = StringEscapeUtils.unescapeJson(raw)
-                        .replace("^\"|\"$".toRegex(), "")
-                    val text = runCatching { Jsoup.parse(html).text() }.getOrDefault("")
+                // 优先取渲染后的 innerText：自带段落换行、已排除 script/style/隐藏元素。
+                // 只有 innerText 为空（少数纯 canvas / 特殊结构页）才回退 outerHTML + Jsoup。
+                val extractJs = "(function(){var e=document.body||document.documentElement;" +
+                    "var t=e?(e.innerText||''):'';return t&&t.trim()?t:" +
+                    "((document.documentElement&&document.documentElement.outerHTML)||'');})()"
+                currentWebView.evaluateJavascript(extractJs) { raw ->
+                    val decoded = runCatching {
+                        StringEscapeUtils.unescapeJson(raw).replace("^\"|\"$".toRegex(), "")
+                    }.getOrDefault("")
+                    val text = if (decoded.trimStart().startsWith("<")) {
+                        runCatching {
+                            Jsoup.parse(decoded).apply {
+                                select("script,style,nav,header,footer,aside,noscript").remove()
+                            }.body().text()
+                        }.getOrDefault("")
+                    } else decoded
                     val pageName = pageTitle ?: currentWebView.title ?: "网页"
                     if (text.isBlank()) {
                         readAloudScope.launch { snackbarHostState.showSnackbar("没有可朗读的正文") }
@@ -409,4 +458,33 @@ fun WebViewRouteScreen(
         }
         if (pendingDownload == download) pendingDownload = null
     }
+}
+
+/**
+ * 内置浏览器广告资源拦截：命中即用空响应，仅作用于子资源（主文档在调用方跳过）。
+ * 采用域名精确 / 后缀匹配 + 少量高置信路径规则，宁可少拦也不误伤正文。
+ */
+private val adBlockHosts = listOf(
+    "googleadservices.com", "googlesyndication.com", "google-analytics.com",
+    "doubleclick.net", "adservice.google.com", "admob.com",
+    "scorecardresearch.com", "quantserve.com", "amazon-adsystem.com",
+    "taboola.com", "outbrain.com", "criteo.com", "pubmatic.com",
+    "hm.baidu.com", "cpro.baidu.com", "cnzz.com", "umeng.com",
+)
+// 广告域名常见前缀（以点结尾），如 ads.example.com / ad.track.net
+private val adHostPrefixes = listOf("ads.", "ad.", "advert.", "adtrack.", "adserver.", "adnetwork.", "stat.")
+// 高置信路径片段（避免 /ad 误伤 address/adapter 等）
+private val adPathMarkers = listOf(
+    "/ads/", "/advert", "/banner", "/popunder", "/popup.js", "/show_ads",
+    "/google_ad", "/doubleclick", "/track.aspx", "/analytics.js",
+)
+
+private fun isAdResource(url: Uri): Boolean {
+    val host = url.host?.lowercase() ?: return false
+    if (adBlockHosts.any { host == it || host.endsWith(".$it") }) return true
+    if (adHostPrefixes.any { host.startsWith(it) }) return true
+    val path = url.path?.lowercase().orEmpty()
+    if (adPathMarkers.any { path.contains(it) }) return true
+    val last = url.lastPathSegment?.lowercase().orEmpty()
+    return last in setOf("ad.js", "ads.js", "show_ads.js", "analytics.js", "hm.gif")
 }
