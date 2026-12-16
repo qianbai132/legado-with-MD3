@@ -15,7 +15,10 @@ enum class AiToolGroup(val key: String) {
     Workspace("workspace"),
     Memory("memory"),
     Skill("skill"),
-    BookSource("source");
+    BookSource("source"),
+
+    /** App 设置读写（安全白名单项）。 */
+    Settings("settings");
 
     companion object {
         fun fromKey(key: String): AiToolGroup? = values().firstOrNull { it.key == key }
