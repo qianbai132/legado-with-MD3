@@ -152,7 +152,9 @@ class WebViewModel(
     fun loadCloudVoices(onResult: (List<ReadAloudVoice>) -> Unit) {
         execute {
             WebReadAloudHelper.loadCloudVoices()
-        }.onSuccess(onResult).onError {
+        }.onSuccess { voices ->
+            onResult(voices)
+        }.onError {
             context.toastOnUi("加载云音色失败：${it.localizedMessage}")
             onResult(emptyList())
         }
