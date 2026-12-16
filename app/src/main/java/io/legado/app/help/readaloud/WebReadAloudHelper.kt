@@ -78,10 +78,11 @@ object WebReadAloudHelper {
             originName = "网页"
             setTtsEngine(engineValue)
         }
+        val chapterTitle = title
         val chapter = BookChapter().apply {
             url = pseudoBookUrl
             this.bookUrl = pseudoBookUrl
-            title = title
+            title = chapterTitle
             index = 0
         }
         val paragraphs = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
