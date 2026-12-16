@@ -2387,6 +2387,8 @@
     <string name="ai_tool_group_source_desc">List, read, create and debug sources; fetch page HTML</string>
     <string name="ai_tool_group_workspace">AI workspace</string>
     <string name="ai_tool_group_workspace_desc">Read by line, batch edit, diff, backups and the workspace book-source workflow</string>
+    <string name="ai_tool_group_settings">App settings</string>
+    <string name="ai_tool_group_settings_desc">Let AI query and change safe App settings</string>
     <string name="ai_chat">AI Chat</string>
     <string name="ai_chat_generating_title">Reading agent is thinking</string>
     <string name="ai_reading_agent">Reading Agent</string>
