@@ -1817,6 +1817,11 @@ abstract class BaseReadAloudService : BaseService(),
                 getString(R.string.set_timer),
                 aloudServicePendingIntent(IntentAction.addTimer),
             )
+            .addAction(
+                R.drawable.ic_stop_black_24dp,
+                getString(R.string.stop),
+                aloudServicePendingIntent(IntentAction.stop),
+            )
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSessionCompat.sessionToken)
