@@ -12,8 +12,10 @@ import io.legado.app.data.repository.BookSourceRepository
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.help.readaloud.WebReadAloudHelper
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.help.source.SourceVerificationHelp
+import io.legado.app.domain.model.readaloud.ReadAloudVoice
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.ACache
 import io.legado.app.utils.ImageSaveUtils
@@ -145,5 +147,28 @@ class WebViewModel(
             block.invoke()
         }
     }
+
+    /** 加载可用于网页朗读的云 TTS 音色列表。 */
+    fun loadCloudVoices(onResult: (List<ReadAloudVoice>) -> Unit) {
+        execute {
+            WebReadAloudHelper.loadCloudVoices()
+        }.onSuccess(onResult).onError {
+            context.toastOnUi("加载云音色失败：${it.localizedMessage}")
+            onResult(emptyList())
+        }
+    }
+
+    /** 用指定云音色朗读网页正文。 */
+    fun readPageAloud(text: String, title: String, voice: ReadAloudVoice) {
+        val url = webCurrentUrl.ifBlank { baseUrl }
+        runCatching {
+            WebReadAloudHelper.startReadAloud(context, text, title, voice, url)
+        }.onFailure {
+            context.toastOnUi("启动朗读失败：${it.localizedMessage}")
+        }
+    }
+
+    /** 浏览器当前页地址，由屏幕在音色确认时回填，优先于初始 baseUrl。 */
+    var webCurrentUrl: String = ""
 
 }
