@@ -2443,6 +2443,8 @@
     <string name="ai_tool_group_source_desc">列出、读取、新建、调试书源，抓网页源码</string>
     <string name="ai_tool_group_workspace">AI 工作区</string>
     <string name="ai_tool_group_workspace_desc">按行读取、批量编辑、查看差异、备份与工作区书源流程</string>
+    <string name="ai_tool_group_settings">App 设置</string>
+    <string name="ai_tool_group_settings_desc">让 AI 查询和修改安全范围内的 App 设置项</string>
     <string name="ai_chat">AI 对话</string>
     <string name="ai_chat_generating_title">阅读智能体正在思考</string>
     <string name="ai_reading_agent">阅读智能体</string>
