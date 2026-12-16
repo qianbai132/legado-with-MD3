@@ -14,6 +14,7 @@ import io.legado.app.model.ReadAloud
 import io.legado.app.model.reader.ReaderChapterInput
 import io.legado.app.service.readaloud.ReadAloudBookSession
 import io.legado.app.utils.GSON
+import io.legado.app.utils.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
@@ -60,6 +61,14 @@ object WebReadAloudHelper {
         val body = text.trim()
         if (body.isEmpty()) return
 
+        // 段间用换行分隔：ReaderChapterSourceParser 以 '\n'(PARAGRAPH_BREAK) 切段，
+        // 网页提取若是一整行会导致 single-paragraph，某些引擎只播第一段就停。
+        val paragraphs = body.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf(body) }
+        AppLog.put("网页朗读: text=${text.length} 正文段=${paragraphs.size} 首段=${paragraphs.firstOrNull()?.take(40)}")
+
         // 音色选择序列化成听书引擎认识的格式（与朗读播放器选中音色时完全一致）
         val engineValue = GSON.toJson(
             ReadAloudEngineSelection(
@@ -77,13 +86,15 @@ object WebReadAloudHelper {
             origin = BookType.localTag,
             originName = "网页",
         ).also { it.setTtsEngine(engineValue) }
+        // 章节标题留空：服务侧 shouldReadChapterTitle 会在正文前插一条"章节标题"cue，
+        // 且从它开始播。网页朗读不想要这条，故 displayTitle/title 都置空，
+        // 让正文成为 contentList 第一句；通知栏标题走伪书 name(网页标题)，不受影响。
         val chapter = BookChapter(
             url = pseudoBookUrl,
-            title = pageTitle,
+            title = "",
             bookUrl = pseudoBookUrl,
             index = 0,
         )
-        val paragraphs = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val content = BookContent(
             sameTitleRemoved = false,
             textList = paragraphs,
@@ -91,13 +102,13 @@ object WebReadAloudHelper {
         )
         val source = ReaderChapterSourceParser.parse(
             chapterIndex = 0,
-            title = pageTitle,
+            title = "",
             paragraphs = paragraphs,
             includeTitle = false,
             adaptSpecialStyle = false,
         )
         val input = ReaderChapterInput(
-            pseudoBook, null, chapter, pageTitle, content, source,
+            pseudoBook, null, chapter, "", content, source,
             content.hashCode(), 0, source.hashCode(), 0, 0,
         )
         val pagination = ReaderChapterPaginationSnapshot(
