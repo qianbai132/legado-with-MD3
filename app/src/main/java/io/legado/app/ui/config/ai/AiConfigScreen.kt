@@ -42,7 +42,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.AiSkillProfile
-import io.legado.app.domain.model.AiToolGroup
 import io.legado.app.feature.settings.search.SearchableSetting
 import io.legado.app.feature.settings.search.SearchableSettingsList
 import io.legado.app.help.config.AppConfigStore
@@ -326,38 +325,6 @@ fun AiConfigScreen(
                                 editingSkill = AiSkillProfile(id = "", name = "", content = "")
                             }
                         )
-                        Text(
-                            text = stringResource(R.string.ai_tool_groups),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.ai_tool_groups_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                        AiToolGroup.values().forEach { group ->
-                            val enabled = group.key !in state.disabledToolGroups
-                            ClickableSettingItem(
-                                title = stringResource(group.titleRes()),
-                                description = stringResource(group.descriptionRes()),
-                                trailingContent = {
-                                    Switch(
-                                        checked = enabled,
-                                        onCheckedChange = { checked ->
-                                            onIntent(
-                                                AiConfigIntent.SetToolGroupEnabled(group.key, checked)
-                                            )
-                                        }
-                                    )
-                                },
-                                onClick = {
-                                    onIntent(AiConfigIntent.SetToolGroupEnabled(group.key, !enabled))
-                                }
-                            )
-                        }
                     }
                 }
             }
@@ -660,26 +627,4 @@ private fun QuickSkillPickerSheet(
             }
         }
     }
-}
-
-private fun AiToolGroup.titleRes(): Int = when (this) {
-    AiToolGroup.Reading -> R.string.ai_tool_group_reading
-    AiToolGroup.Knowledge -> R.string.ai_tool_group_knowledge
-    AiToolGroup.Writeback -> R.string.ai_tool_group_writeback
-    AiToolGroup.Workspace -> R.string.ai_tool_group_workspace
-    AiToolGroup.Memory -> R.string.ai_tool_group_memory
-    AiToolGroup.Skill -> R.string.ai_tool_group_skill
-    AiToolGroup.BookSource -> R.string.ai_tool_group_source
-    AiToolGroup.Settings -> R.string.ai_tool_group_settings
-}
-
-private fun AiToolGroup.descriptionRes(): Int = when (this) {
-    AiToolGroup.Reading -> R.string.ai_tool_group_reading_desc
-    AiToolGroup.Knowledge -> R.string.ai_tool_group_knowledge_desc
-    AiToolGroup.Writeback -> R.string.ai_tool_group_writeback_desc
-    AiToolGroup.Workspace -> R.string.ai_tool_group_workspace_desc
-    AiToolGroup.Memory -> R.string.ai_tool_group_memory_desc
-    AiToolGroup.Skill -> R.string.ai_tool_group_skill_desc
-    AiToolGroup.BookSource -> R.string.ai_tool_group_source_desc
-    AiToolGroup.Settings -> R.string.ai_tool_group_settings_desc
 }
