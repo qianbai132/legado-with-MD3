@@ -670,6 +670,7 @@ private fun AiToolGroup.titleRes(): Int = when (this) {
     AiToolGroup.Memory -> R.string.ai_tool_group_memory
     AiToolGroup.Skill -> R.string.ai_tool_group_skill
     AiToolGroup.BookSource -> R.string.ai_tool_group_source
+    AiToolGroup.Settings -> R.string.ai_tool_group_settings
 }
 
 private fun AiToolGroup.descriptionRes(): Int = when (this) {
@@ -680,4 +681,5 @@ private fun AiToolGroup.descriptionRes(): Int = when (this) {
     AiToolGroup.Memory -> R.string.ai_tool_group_memory_desc
     AiToolGroup.Skill -> R.string.ai_tool_group_skill_desc
     AiToolGroup.BookSource -> R.string.ai_tool_group_source_desc
+    AiToolGroup.Settings -> R.string.ai_tool_group_settings_desc
 }
