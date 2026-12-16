@@ -35,8 +35,9 @@ import io.legado.app.domain.model.AiCapability
 import io.legado.app.domain.model.AiWorldBookEntry
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
-import io.legado.app.help.config.AiToolGroupSettings
 import io.legado.app.help.config.AiImageModelSettings
+import io.legado.app.help.config.AppConfigStore
+import io.legado.app.constant.PreferKey
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.Debug
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -92,16 +93,35 @@ class AiToolRepository(
         return book.isReadable()
     }
 
+    /**
+     * 按需精简后的工具白名单：只放行书源相关、联网搜索、AI 生图、技能加载入口，
+     * 以及新增的 App 设置读写工具。其余工具（阅读/知识库/写回/记忆/普通工作区文件）
+     * 一律不进入模型请求，减少上下文占用与误调用。
+     *
+     * 书源驯兽师完整工作流依赖：书源组全部工具 + 工作区书源文件工具
+     * （create/import/apply/debug book_source_file），这些必须放行，否则书源做不完整。
+     */
+    private val allowedToolNames: Set<String> = setOf(
+        // 技能加载入口（书源驯兽师靠它加载）
+        TOOL_LOAD_SKILL,
+        // 书源组：列/读/建/改书源、抓网页、联网搜索、真实搜索、调试、阅读网络工具
+        TOOL_LIST_BOOK_SOURCES, TOOL_GET_BOOK_SOURCE, TOOL_CREATE_BOOK_SOURCE,
+        TOOL_UPDATE_BOOK_SOURCE, TOOL_FETCH_WEB_PAGE, TOOL_WEB_SEARCH,
+        TOOL_SEARCH_WITH_BOOK_SOURCE, TOOL_DEBUG_BOOK_SOURCE,
+        TOOL_READING_AJAX, TOOL_READING_WEBVIEW,
+        // 工作区书源工作流：建文件/导出文件/应用/调试
+        TOOL_WS_CREATE_BOOK_SOURCE_FILE, TOOL_WS_IMPORT_BOOK_SOURCE,
+        TOOL_WS_APPLY_BOOK_SOURCE, TOOL_WS_DEBUG_BOOK_SOURCE,
+        // AI 生图
+        TOOL_GENERATE_IMAGE,
+        // App 设置读写
+        TOOL_APP_SETTINGS_LIST, TOOL_APP_SETTING_GET, TOOL_APP_SETTING_SET,
+    )
+
     override fun availableTools(): List<AiToolDefinition> {
-        val disabled = AiToolGroupSettings.disabledGroups()
-        if (disabled.isEmpty()) return tools
-        // load_skill 是所有技能（含书源驯兽师）的加载入口，必须始终可用：
-        // 否则用户在工具箱关掉 Skill 组后，系统提示词里的书源引导会让模型去调一个
-        // 不存在的工具，直接卡死。其余分组仍按用户开关过滤。
-        return tools.filterNot { tool ->
-            tool.name != TOOL_LOAD_SKILL &&
-                toolGroupOf(tool.name)?.let { it in disabled } == true
-        }
+        // 精简版：白名单工具无条件放行，不受历史分组开关影响，确保书源/联网/生图/设置必在。
+        // 其余工具一律不进入模型请求。
+        return tools.filter { it.name in allowedToolNames }
     }
 
     override fun requiresConfirmation(toolName: String): Boolean {
@@ -173,6 +193,9 @@ class AiToolRepository(
             TOOL_READING_WEBVIEW -> readingWebview(args)
             TOOL_SAVE_EXT_MEMORY -> saveExtendedMemory(args)
             TOOL_SEARCH_EXT_MEMORY -> searchExtendedMemory(args)
+            TOOL_APP_SETTINGS_LIST -> appSettingsList(args)
+            TOOL_APP_SETTING_GET -> appSettingGet(args)
+            TOOL_APP_SETTING_SET -> appSettingSet(args)
             else -> """{"error":"Unknown tool: ${call.name}"}"""
         }
         AiToolResult(
@@ -180,6 +203,103 @@ class AiToolRepository(
             name = call.name,
             content = content
         )
+    }
+
+    /**
+     * AI 可读写的安全设置项白名单：key -> (中文名, 类型)。
+     * 类型取值：boolean / int / long / float / string。
+     * 仅这些项对 AI 可见可改；私密、加密、备份路径、WebDAV 凭据、签名等危险项一律不在表内。
+     */
+    private val safeSettings: Map<String, Pair<String, String>> = linkedMapOf(
+        PreferKey.fontScale to ("正文字号缩放(整数)" to "int"),
+        PreferKey.readBodyToLh to ("正文行距适配" to "boolean"),
+        PreferKey.themeMode to ("主题模式(0浅色/1深色/2跟随)" to "string"),
+        PreferKey.antiAlias to ("字体抗锯齿" to "boolean"),
+        PreferKey.userAgent to ("网络 User-Agent" to "string"),
+        PreferKey.showUnread to ("显示未读标记" to "boolean"),
+        PreferKey.showUnreadNew to ("显示未读小红点" to "boolean"),
+        PreferKey.hideStatusBar to ("阅读时隐藏状态栏" to "boolean"),
+        PreferKey.hideNavigationBar to ("阅读时隐藏导航栏" to "boolean"),
+        PreferKey.keepLight to ("阅读时保持亮屏(0关/1开)" to "string"),
+        PreferKey.readAloudByPage to ("朗读按页分行" to "boolean"),
+        PreferKey.ttsFollowSys to ("朗读跟随系统音量" to "boolean"),
+        PreferKey.ttsSpeechRate to ("朗读语速(整数)" to "int"),
+        PreferKey.autoReadSpeed to ("自动阅读速度" to "int"),
+        PreferKey.webPort to ("Web 服务端口" to "int"),
+        PreferKey.threadCount to ("下载线程数" to "int"),
+        PreferKey.cacheBookThreadCount to ("缓存下载线程数" to "int"),
+        PreferKey.preDownloadNum to ("预下载章节数" to "int"),
+        PreferKey.bookshelfSort to ("书架排序方式" to "int"),
+        PreferKey.bookshelfLayout to ("书架布局" to "int"),
+        PreferKey.autoChangeSource to ("自动换源" to "boolean"),
+        PreferKey.chineseConverterType to ("简繁转换类型" to "int"),
+        PreferKey.recordLog to ("记录日志" to "boolean"),
+    )
+
+    private fun readSettingValue(key: String, type: String): Any? = when (type) {
+        "boolean" -> AppConfigStore.getBoolean(key)
+        "int" -> AppConfigStore.getInt(key)
+        "long" -> AppConfigStore.getLong(key)
+        "float" -> AppConfigStore.getFloat(key)
+        else -> AppConfigStore.getString(key)
+    }
+
+    private fun appSettingsList(args: JsonObject): String {
+        val query = args.string("query")?.trim().orEmpty()
+        val items = safeSettings.filter { (key, meta) ->
+            query.isBlank() || key.contains(query, true) || meta.first.contains(query)
+        }.map { (key, meta) ->
+            mapOf(
+                "key" to key,
+                "name" to meta.first,
+                "type" to meta.second,
+                "value" to (readSettingValue(key, meta.second)?.toString() ?: "")
+            )
+        }
+        return GSON.toJson(mapOf("ok" to true, "count" to items.size, "settings" to items))
+    }
+
+    private fun appSettingGet(args: JsonObject): String {
+        val key = args.string("key")?.trim().orEmpty()
+        val meta = safeSettings[key]
+            ?: return GSON.toJson(mapOf("ok" to false, "error" to "Setting not allowed or unknown: $key. Call app_settings_list first."))
+        return GSON.toJson(
+            mapOf(
+                "ok" to true, "key" to key, "name" to meta.first,
+                "type" to meta.second, "value" to (readSettingValue(key, meta.second)?.toString() ?: "")
+            )
+        )
+    }
+
+    private fun appSettingSet(args: JsonObject): String {
+        val key = args.string("key")?.trim().orEmpty()
+        val meta = safeSettings[key]
+            ?: return GSON.toJson(mapOf("ok" to false, "error" to "Setting not allowed or unknown: $key. Call app_settings_list first."))
+        val raw = args.string("value")?.trim().orEmpty()
+        return runCatching {
+            when (meta.second) {
+                "boolean" -> {
+                    val v = when (raw.lowercase()) {
+                        "true", "1", "yes", "on" -> true
+                        "false", "0", "no", "off" -> false
+                        else -> throw IllegalArgumentException("value must be true/false")
+                    }
+                    AppConfigStore.putBoolean(key, v)
+                }
+                "int" -> AppConfigStore.putInt(key, raw.toInt())
+                "long" -> AppConfigStore.putLong(key, raw.toLong())
+                "float" -> AppConfigStore.putFloat(key, raw.toFloat())
+                else -> AppConfigStore.putString(key, raw)
+            }
+            GSON.toJson(
+                mapOf(
+                    "ok" to true, "key" to key, "name" to meta.first,
+                    "type" to meta.second, "value" to (readSettingValue(key, meta.second)?.toString() ?: raw)
+                )
+            )
+        }.getOrElse { e ->
+            GSON.toJson(mapOf("ok" to false, "error" to "Invalid value for ${meta.second} setting: ${e.message}"))
+        }
     }
 
     /**
@@ -1624,6 +1744,10 @@ class AiToolRepository(
         // 扩展记忆工具（全文检索）
         const val TOOL_SAVE_EXT_MEMORY = "save_extended_memory"
         const val TOOL_SEARCH_EXT_MEMORY = "search_extended_memory"
+        // App 设置读写（安全白名单）
+        const val TOOL_APP_SETTINGS_LIST = "app_settings_list"
+        const val TOOL_APP_SETTING_GET = "app_setting_get"
+        const val TOOL_APP_SETTING_SET = "app_setting_set"
 
         /** 每个工具归属的分组；分组开关按这个表过滤 tools，未登记的工具视为常开。 */
         private val toolGroups = mapOf(
@@ -1689,6 +1813,9 @@ class AiToolRepository(
             TOOL_READING_WEBVIEW to AiToolGroup.BookSource,
             TOOL_SAVE_EXT_MEMORY to AiToolGroup.Memory,
             TOOL_SEARCH_EXT_MEMORY to AiToolGroup.Memory,
+            TOOL_APP_SETTINGS_LIST to AiToolGroup.Settings,
+            TOOL_APP_SETTING_GET to AiToolGroup.Settings,
+            TOOL_APP_SETTING_SET to AiToolGroup.Settings,
         )
 
         private fun toolGroupOf(toolName: String): AiToolGroup? = toolGroups[toolName]
@@ -2382,6 +2509,28 @@ class AiToolRepository(
                 inputSchema = objectSchema(
                     "query" to stringSchema("Keywords to search (space or comma separated)."),
                     "limit" to intSchema("Maximum results, default 10.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_APP_SETTINGS_LIST,
+                description = "List all App settings that can be read/changed by AI (safe whitelist), with their current values and value types. Call this first to discover setting keys before app_setting_get/set.",
+                inputSchema = objectSchema(
+                    "query" to stringSchema("Optional keyword to filter setting keys or names (Chinese/English). Omit to list all.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_APP_SETTING_GET,
+                description = "Read the current value of one allowed App setting. Use app_settings_list first to find valid keys.",
+                inputSchema = objectSchema(
+                    "key" to stringSchema("Exact setting key from app_settings_list.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_APP_SETTING_SET,
+                description = "Change one allowed App setting. Only keys from app_settings_list can be changed; dangerous settings are rejected. Value type must match the setting (boolean/int/string/etc). Changes take effect immediately.",
+                inputSchema = objectSchema(
+                    "key" to stringSchema("Exact setting key from app_settings_list."),
+                    "value" to stringSchema("New value as a string. Booleans: true/false. Integers/floats: numeric text. Strings: the text itself.")
                 )
             )
         )
