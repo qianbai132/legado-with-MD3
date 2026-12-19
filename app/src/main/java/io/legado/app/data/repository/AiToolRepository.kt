@@ -5,6 +5,7 @@ import io.legado.app.data.dao.AiArtifactDao
 import io.legado.app.data.dao.BookChapterDao
 import io.legado.app.data.dao.BookDao
 import io.legado.app.data.dao.BookSourceDao
+import io.legado.app.data.dao.RssSourceDao
 import io.legado.app.data.dao.BookmarkDao
 import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.entities.AiArtifact
@@ -16,6 +17,7 @@ import io.legado.app.data.entities.BookCharacterRelation
 import io.legado.app.data.entities.BookKnowledgeEntry
 import io.legado.app.data.entities.BookOutlineNode
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.gateway.AiMemoryGateway
 import io.legado.app.domain.gateway.AiProfileGateway
@@ -68,6 +70,7 @@ class AiToolRepository(
     private val aiProfileGateway: AiProfileGateway,
     private val bookSourceRepository: BookSourceRepository,
     private val bookSourceDao: BookSourceDao,
+    private val rssSourceDao: RssSourceDao,
     private val aiImageGateway: io.legado.app.domain.gateway.AiImageGateway,
 ) : AiToolGateway {
 
@@ -112,6 +115,9 @@ class AiToolRepository(
         // 工作区书源工作流：建文件/导出文件/应用/调试
         TOOL_WS_CREATE_BOOK_SOURCE_FILE, TOOL_WS_IMPORT_BOOK_SOURCE,
         TOOL_WS_APPLY_BOOK_SOURCE, TOOL_WS_DEBUG_BOOK_SOURCE,
+        // 订阅源（RSS）组：列/读/建/改订阅源
+        TOOL_LIST_RSS_SOURCES, TOOL_GET_RSS_SOURCE, TOOL_CREATE_RSS_SOURCE,
+        TOOL_UPDATE_RSS_SOURCE,
         // AI 生图
         TOOL_GENERATE_IMAGE,
         // App 设置读写
@@ -162,6 +168,10 @@ class AiToolRepository(
             TOOL_WEB_SEARCH -> webSearch(args)
             TOOL_SEARCH_WITH_BOOK_SOURCE -> searchWithBookSource(args)
             TOOL_DEBUG_BOOK_SOURCE -> debugBookSource(args)
+            TOOL_LIST_RSS_SOURCES -> listRssSources(args)
+            TOOL_GET_RSS_SOURCE -> getRssSource(args)
+            TOOL_CREATE_RSS_SOURCE -> createRssSource(args)
+            TOOL_UPDATE_RSS_SOURCE -> updateRssSource(args)
             TOOL_WS_LIST_FILES -> AiWorkspaceToolKit.listFiles(args)
             TOOL_WS_READ_FILE -> AiWorkspaceToolKit.readFile(args)
             TOOL_WS_SEARCH_FILES -> AiWorkspaceToolKit.searchFiles(args)
@@ -1478,6 +1488,133 @@ class AiToolRepository(
         )
     }
 
+    /** 订阅源索引。单条规则动辄几十 KB，全量返回会挤占正文预算，默认只给 url/名称/分组/开关/规则存在性。 */
+    private suspend fun listRssSources(args: JsonObject): String {
+        val query = args.string("query").orEmpty().trim()
+        val group = args.string("group").orEmpty().trim()
+        val enabledOnly = args.bool("enabledOnly", false)
+        val limit = args.int("limit", 20).coerceIn(1, 100)
+        val all = rssSourceDao.all
+        val matched = all.asSequence()
+            .filter { !enabledOnly || it.enabled }
+            .filter { group.isBlank() || it.sourceGroup.orEmpty().contains(group, ignoreCase = true) }
+            .filter {
+                query.isBlank() ||
+                        it.sourceName.contains(query, ignoreCase = true) ||
+                        it.sourceUrl.contains(query, ignoreCase = true) ||
+                        it.sourceGroup.orEmpty().contains(query, ignoreCase = true)
+            }
+            .take(limit)
+            .map { it.toIndexMap() }
+            .toList()
+        return GSON.toJson(
+            mapOf(
+                "total" to all.size,
+                "returned" to matched.size,
+                "sources" to matched
+            )
+        )
+    }
+
+    /** 读单个订阅源。raw=false 只看索引，raw=true 给完整可导入 JSON。 */
+    private suspend fun getRssSource(args: JsonObject): String {
+        val source = resolveRssSource(args)
+            ?: return toolError("RSS source not found. Call list_rss_sources first.")
+        val json = if (args.bool("raw", true)) {
+            GSON.toJson(source)
+        } else {
+            GSON.toJson(source.toIndexMap())
+        }
+        val maxChars = args.int("maxChars", 16000).coerceIn(500, 60000)
+        val truncated = json.length > maxChars
+        return GSON.toJson(
+            mapOf(
+                "ok" to true,
+                "truncated" to truncated,
+                "sourceJson" to if (truncated) json.take(maxChars) else json
+            )
+        )
+    }
+
+    /** 新建订阅源。sourceUrl 已存在时拒绝，交给 [updateRssSource]，避免无意覆盖用户已有源。 */
+    private suspend fun createRssSource(args: JsonObject): String {
+        val text = args.string("sourceJson").orEmpty().trim()
+        if (text.isBlank()) return toolError("sourceJson is required: pass one RSS source JSON object.")
+        val source = runCatching { GSON.fromJson(text, RssSource::class.java) }.getOrNull()
+            ?: return toolError("sourceJson is not a valid RSS source JSON object.")
+        if (source.sourceUrl.isBlank()) return toolError("sourceUrl is required.")
+        if (source.sourceName.isBlank()) return toolError("sourceName is required.")
+        if (rssSourceDao.has(source.sourceUrl)) {
+            return toolError("An RSS source with this URL already exists. Use update_rss_source instead.")
+        }
+        return runCatching { rssSourceDao.insert(source) }.fold(
+            onSuccess = {
+                GSON.toJson(
+                    mapOf(
+                        "ok" to true,
+                        "url" to source.sourceUrl,
+                        "name" to source.sourceName,
+                        "group" to source.sourceGroup,
+                        "hint" to "Saved. The source is enabled by default and will appear in the RSS tab."
+                    )
+                )
+            },
+            onFailure = { toolError("Insert failed: ${it.message ?: it.toString()}") }
+        )
+    }
+
+    /** 局部改订阅源：只覆盖 patchJson 出现的字段，嵌套对象按 key 深合并。 */
+    private suspend fun updateRssSource(args: JsonObject): String {
+        val source = resolveRssSource(args)
+            ?: return toolError("RSS source not found. Call list_rss_sources first.")
+        val patchText = args.string("patchJson").orEmpty().trim()
+        if (patchText.isBlank()) return toolError("patchJson is required: pass a JSON object with the fields to change.")
+        val patch = runCatching { GSON.fromJson(patchText, JsonObject::class.java) }.getOrNull()
+            ?: return toolError("patchJson is not a valid JSON object.")
+        val current = GSON.toJsonTree(source).asJsonObject
+        current.deepMerge(patch)
+        val merged = runCatching { GSON.fromJson(current, RssSource::class.java) }.getOrNull()
+            ?: return toolError("Merged result is not a valid RSS source.")
+        if (merged.sourceUrl != source.sourceUrl) {
+            return toolError("sourceUrl cannot be changed.")
+        }
+        return runCatching { rssSourceDao.update(merged) }.fold(
+            onSuccess = {
+                GSON.toJson(
+                    mapOf(
+                        "ok" to true,
+                        "url" to merged.sourceUrl,
+                        "name" to merged.sourceName,
+                        "patched" to patch.keySet().toList()
+                    )
+                )
+            },
+            onFailure = { toolError("Update failed: ${it.message ?: it.toString()}") }
+        )
+    }
+
+    private fun resolveRssSource(args: JsonObject): RssSource? {
+        val url = args.string("sourceUrl").orEmpty().trim()
+        if (url.isNotBlank()) return rssSourceDao.getByKey(url)
+        val name = args.string("sourceName").orEmpty().trim()
+        if (name.isBlank()) return null
+        val all = rssSourceDao.all
+        return all.firstOrNull { it.sourceName.equals(name, ignoreCase = true) }
+            ?: all.firstOrNull { it.sourceName.contains(name, ignoreCase = true) }
+    }
+
+    private fun RssSource.toIndexMap(): Map<String, Any?> = mapOf(
+        "url" to sourceUrl,
+        "name" to sourceName,
+        "group" to sourceGroup,
+        "enabled" to enabled,
+        "type" to type,
+        "singleUrl" to singleUrl,
+        "hasArticles" to !ruleArticles.isNullOrBlank(),
+        "hasContent" to !ruleContent.isNullOrBlank(),
+        "hasSearch" to !searchUrl.isNullOrBlank()
+    )
+
     private suspend fun resolveBookSource(args: JsonObject): BookSource? {
         val url = args.string("sourceUrl").orEmpty().trim()
         if (url.isNotBlank()) return bookSourceRepository.getBookSource(url)
@@ -1709,6 +1846,11 @@ class AiToolRepository(
         const val TOOL_WEB_SEARCH = "web_search"
         const val TOOL_SEARCH_WITH_BOOK_SOURCE = "search_with_book_source"
         const val TOOL_DEBUG_BOOK_SOURCE = "debug_book_source"
+        // 订阅源（RSS）工具
+        const val TOOL_LIST_RSS_SOURCES = "list_rss_sources"
+        const val TOOL_GET_RSS_SOURCE = "get_rss_source"
+        const val TOOL_CREATE_RSS_SOURCE = "create_rss_source"
+        const val TOOL_UPDATE_RSS_SOURCE = "update_rss_source"
         // Workspace 文件工具
         const val TOOL_WS_LIST_FILES = "workspace_list_files"
         const val TOOL_WS_READ_FILE = "workspace_read_file"
@@ -1782,6 +1924,10 @@ class AiToolRepository(
             TOOL_WEB_SEARCH to AiToolGroup.BookSource,
             TOOL_SEARCH_WITH_BOOK_SOURCE to AiToolGroup.BookSource,
             TOOL_DEBUG_BOOK_SOURCE to AiToolGroup.BookSource,
+            TOOL_LIST_RSS_SOURCES to AiToolGroup.BookSource,
+            TOOL_GET_RSS_SOURCE to AiToolGroup.BookSource,
+            TOOL_CREATE_RSS_SOURCE to AiToolGroup.BookSource,
+            TOOL_UPDATE_RSS_SOURCE to AiToolGroup.BookSource,
             TOOL_WS_LIST_FILES to AiToolGroup.Workspace,
             TOOL_WS_READ_FILE to AiToolGroup.Workspace,
             TOOL_WS_SEARCH_FILES to AiToolGroup.Workspace,
@@ -1831,6 +1977,8 @@ class AiToolRepository(
             TOOL_DELETE_MEMORY,
             TOOL_CREATE_BOOK_SOURCE,
             TOOL_UPDATE_BOOK_SOURCE,
+            TOOL_CREATE_RSS_SOURCE,
+            TOOL_UPDATE_RSS_SOURCE,
             TOOL_WS_WRITE_FILE,
             TOOL_WS_REPLACE_TEXT,
             TOOL_WS_REPLACE_REGEX,
@@ -2168,6 +2316,42 @@ class AiToolRepository(
                     "sourceUrl" to stringSchema("Exact book source url from list_book_sources."),
                     "sourceName" to stringSchema("Book source name, used when sourceUrl is unavailable."),
                     "patchJson" to stringSchema("JSON object containing only the fields to change, e.g. {\"searchUrl\":\"...\",\"ruleSearch\":{\"bookList\":\".result li\"}}.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_LIST_RSS_SOURCES,
+                description = "List installed RSS subscription sources (订阅源) with url, name, group, enabled state and which rules exist. Call this first to find a source before reading, creating or editing it.",
+                inputSchema = objectSchema(
+                    "query" to stringSchema("Keyword matching source name, url or group."),
+                    "group" to stringSchema("Only sources whose group contains this text."),
+                    "enabledOnly" to boolSchema("Only return enabled sources."),
+                    "limit" to intSchema("Maximum number of sources to return, default 20.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_GET_RSS_SOURCE,
+                description = "Read one RSS source. Returns the full importable JSON by default, so you can inspect or rewrite its rules; set raw=false for index fields only.",
+                inputSchema = objectSchema(
+                    "sourceUrl" to stringSchema("Exact source url from list_rss_sources."),
+                    "sourceName" to stringSchema("Source name, used when sourceUrl is unavailable."),
+                    "raw" to boolSchema("Return the full RSS source JSON. Default true."),
+                    "maxChars" to intSchema("Maximum characters of JSON to return, default 16000.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_CREATE_RSS_SOURCE,
+                description = "Create a new RSS subscription source (订阅源) from a complete JSON object and save it locally. Fails if a source with the same sourceUrl already exists. Requires confirmation.",
+                inputSchema = objectSchema(
+                    "sourceJson" to stringSchema("One complete RSS source JSON object as a string. Must include sourceUrl and sourceName; add sortUrl, ruleArticles, ruleTitle, ruleLink, rulePubDate, ruleDescription, ruleContent, ruleNextPage, searchUrl as needed. Example: {\"sourceUrl\":\"https://example.com/rss\",\"sourceName\":\"Example\",\"sortUrl\":\"https://example.com/rss\",\"ruleArticles\":\".item\",\"ruleTitle\":\"title\",\"ruleLink\":\"link\"}.")
+                )
+            ),
+            AiToolDefinition(
+                name = TOOL_UPDATE_RSS_SOURCE,
+                description = "Patch an existing RSS source. Only fields present in patchJson are changed; nested objects are deep-merged key by key, so you can fix one rule without resending the whole source. Requires confirmation.",
+                inputSchema = objectSchema(
+                    "sourceUrl" to stringSchema("Exact source url from list_rss_sources."),
+                    "sourceName" to stringSchema("Source name, used when sourceUrl is unavailable."),
+                    "patchJson" to stringSchema("JSON object containing only the fields to change, e.g. {\"ruleTitle\":\"h2 a\",\"enabled\":false}.")
                 )
             ),
             AiToolDefinition(
