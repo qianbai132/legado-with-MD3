@@ -126,6 +126,7 @@ val CloudTtsProviderType.profile: CloudTtsProviderProfile
                 "s3-pro-free",
                 "s3-pro",
                 "drama-3",
+                "s2.1-pro-free",
                 "s2.1-pro",
                 "s2-pro",
                 "s1",
